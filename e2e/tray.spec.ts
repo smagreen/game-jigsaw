@@ -48,10 +48,13 @@ test('the start layout choice is used and remembered', async ({ page }) => {
   await page.locator('#layouts [data-layout="scatter"]').click()
   await page.locator('#start-go').click()
   await expect(page.locator('#tray-ui')).toBeHidden()
-  await page.reload()
+  await page.reload() // resumes the scattered puzzle
+  await expect(page.locator('#start')).toBeHidden()
+  await page.locator('#new-btn').click()
   await expect(page.locator('#layouts [data-layout="scatter"]')).toHaveAttribute('aria-pressed', 'true')
   await page.locator('#layouts [data-layout="tray"]').click()
   await page.locator('#start-go').click()
+  await page.locator('#replace-go').click()
   await expect(page.locator('#tray-ui')).toBeVisible()
 })
 
@@ -145,8 +148,7 @@ test('the reference picture shows, hides and can add a faint copy', async ({ pag
   await page.locator('#ghost-box').check()
   await page.locator('#ref-close').click()
   await expect(page.locator('#ref')).toBeHidden()
-  await page.reload()
-  await page.locator('#start-go').click()
+  await page.reload() // resumes the puzzle
   await page.locator('#ref-btn').click()
   await expect(page.locator('#ghost-box')).toBeChecked()
 })

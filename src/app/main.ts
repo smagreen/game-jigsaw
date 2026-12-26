@@ -12,6 +12,7 @@ import {
   canReturnToTray, contentRect, drop, groupPieces, isComplete, moveGroup, newPuzzle, raise, returnToTray,
   tableRect, takeFromTray, type Layout, type PuzzleState,
 } from '../state/puzzle';
+import { BROKEN_KEY, fromSave, SAVE_KEY, toSave, type Loaded, type SaveMeta } from '../state/save';
 import { makeReferencePanel } from './reference';
 import { applyTheme, DEFAULT_THEME, THEMES, themeById } from './themes';
 
@@ -60,6 +61,7 @@ function saveSettings(): void {
 // ---- Game state -------------------------------------------------------------
 
 interface Game {
+  meta: SaveMeta;
   shape: PuzzleShape;
   state: PuzzleState;
   sprites: PieceSprite[];
@@ -102,9 +104,21 @@ function trayIndexFor(i: number): number {
 
 function startPuzzle(target: number, seed = randomSeed(), layout: Layout = settings.layout): void {
   const grid = gridFor(target, TEST_IMAGE.width / TEST_IMAGE.height);
-  const shape = makeShape(grid, TEST_IMAGE.width, TEST_IMAGE.height, seed);
   const state = newPuzzle(grid, TEST_IMAGE.width, TEST_IMAGE.height, seed, layout);
-  game = { shape, state, sprites: makeSprites(shape, image) };
+  begin({ imageId: TEST_IMAGE.id, target, seed, layout }, state, null, 0);
+  saveNow();
+}
+
+/** Resume a saved game. */
+function resume(l: Loaded): void {
+  begin(l.meta, l.state, l.view, l.timeMs);
+}
+
+function begin(meta: SaveMeta, state: PuzzleState, saved: Loaded['view'], timeMs: number): void {
+  const shape = makeShape(state.grid, TEST_IMAGE.width, TEST_IMAGE.height, meta.seed);
+  game = { meta, shape, state, sprites: makeSprites(shape, image) };
+  playedMs = timeMs;
+  tickFrom = performance.now();
   extras.dragging = null;
   extras.glow = null;
   extras.flash = 0;
@@ -116,9 +130,106 @@ function startPuzzle(target: number, seed = randomSeed(), layout: Layout = setti
   $('title').textContent = TEST_IMAGE.title;
   $('done').hidden = true;
   reference.setImage(image, TEST_IMAGE.width, TEST_IMAGE.height);
-  fitted = true;
+  fitted = saved === null;
   resize();
+  if (saved) {
+    // Put the saved centre point back in the middle, at the saved zoom.
+    const l = limits();
+    const scale = Math.min(l.max, Math.max(l.min, saved.scale));
+    view = clampView(
+      { scale, ox: cssW / 2 - saved.cx * scale, oy: areaH() / 2 - saved.cy * scale }, table(), cssW, areaH(),
+    );
+  }
   updateUi();
+}
+
+// ---- Saving (spec §7) -------------------------------------------------------
+
+let playedMs = 0; // time spent with this puzzle on screen
+let tickFrom = 0; // when the current stretch of play started
+let saveTimer: number | null = null;
+let lastSave = 0;
+
+function timePlayed(): number {
+  const running = game && !isComplete(game.state) && document.visibilityState === 'visible';
+  return playedMs + (running ? performance.now() - tickFrom : 0);
+}
+
+/** Save soon: at most once a second, and always after the latest change. */
+function saveSoon(): void {
+  if (saveTimer !== null) return;
+  const wait = Math.max(0, 1000 - (performance.now() - lastSave));
+  saveTimer = window.setTimeout(saveNow, wait);
+}
+
+function saveNow(): void {
+  if (saveTimer !== null) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  if (!game) return;
+  lastSave = performance.now();
+  try {
+    if (isComplete(game.state)) {
+      localStorage.removeItem(SAVE_KEY); // nothing left to resume
+      return;
+    }
+    const c = toWorld(view, cssW / 2, areaH() / 2);
+    const data = toSave(game.meta, game.state, { cx: c.x, cy: c.y, scale: view.scale }, timePlayed());
+    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+  } catch {
+    toast("Couldn't save your progress on this device (storage is full or blocked).");
+  }
+}
+
+/** Open the saved game if there is a good one. A bad one is set aside, not lost. */
+function tryResume(): boolean {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(SAVE_KEY);
+  } catch {
+    return false;
+  }
+  if (raw === null) return false;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    parsed = undefined;
+  }
+  const loaded = fromSave(parsed, (id) => (id === TEST_IMAGE.id ? TEST_IMAGE : undefined));
+  if (typeof loaded === 'string') {
+    try {
+      localStorage.setItem(BROKEN_KEY, raw);
+      localStorage.removeItem(SAVE_KEY);
+    } catch {
+      // Nothing more we can do; the picker opens either way.
+    }
+    console.warn(`Saved puzzle not loaded: ${loaded}`);
+    toast("Your saved puzzle couldn't be opened, so it has been put aside. Pick a new one.");
+    return false;
+  }
+  resume(loaded);
+  return true;
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    playedMs = timePlayed();
+    saveNow();
+  } else {
+    tickFrom = performance.now();
+  }
+});
+window.addEventListener('pagehide', () => saveNow());
+
+let toastTimer: number | null = null;
+function toast(text: string): void {
+  const t = $('toast');
+  t.textContent = text;
+  t.hidden = false;
+  if (toastTimer !== null) clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => (t.hidden = true), 6000);
 }
 
 let chosen = 150;
@@ -161,6 +272,19 @@ $('new-btn').onclick = openStart;
 $('done-new').onclick = openStart;
 $('start-cancel').onclick = () => ($('start').hidden = true);
 $('start-go').onclick = () => {
+  if (game && !isComplete(game.state)) {
+    $('replace').hidden = false; // ask first: this would lose the puzzle in progress
+    return;
+  }
+  $('start').hidden = true;
+  startPuzzle(chosen);
+};
+$('replace-keep').onclick = () => {
+  $('replace').hidden = true;
+  $('start').hidden = true;
+};
+$('replace-go').onclick = () => {
+  $('replace').hidden = true;
   $('start').hidden = true;
   startPuzzle(chosen);
 };
@@ -255,6 +379,7 @@ function setView(v: View): void {
   view = clampView(v, table(), cssW, areaH());
   fitted = false;
   requestDraw();
+  saveSoon();
 }
 /** Fit the frame and the loose pieces on the table, not the whole (mostly empty) table. */
 function fitTable(): void {
@@ -450,6 +575,7 @@ canvas.addEventListener('pointermove', (e) => {
         const w = toWorld(view, pt.x, pt.y);
         const st = game.state;
         takeFromTray(st, g.id, w.x - st.cellW / 2, w.y - st.cellH / 2);
+        saveSoon();
         updateUi();
         startCarry(g.pointer, g.id, pt.x, pt.y);
       } else if (Math.abs(dx) > 8) {
@@ -540,6 +666,7 @@ function finishCarry(group: number, sx: number, sy: number): void {
   if (hasTray() && inTray(tray, sx, sy)) {
     if (canReturnToTray(st, group)) {
       returnToTray(st, group, trayIndexFor(insertAt(tray, visibleTray().length, trayScroll, sx)));
+      saveSoon();
       updateUi();
       return;
     }
@@ -561,7 +688,13 @@ function finishDrop(group: number): void {
     extras.glow = { ids, until: performance.now() + 500 };
   }
   updateUi();
-  if (isComplete(state)) flashStart = performance.now();
+  if (isComplete(state)) {
+    flashStart = performance.now();
+    playedMs = timePlayed();
+    saveNow(); // clears the save: a finished puzzle has nothing to resume
+  } else {
+    saveSoon();
+  }
   requestDraw();
 }
 
@@ -589,7 +722,7 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 window.addEventListener('keydown', (e) => {
-  if (!game || !$('start').hidden || !$('settings').hidden || e.target instanceof HTMLInputElement) return;
+  if (!game || !$('start').hidden || !$('settings').hidden || !$('replace').hidden || e.target instanceof HTMLInputElement) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
   const cx = cssW / 2, cy = areaH() / 2;
   if (e.key === '+' || e.key === '=') setView(zoomAt(view, 1.25, cx, cy, limits()));
@@ -629,6 +762,8 @@ if (import.meta.env.MODE !== 'production') {
     slotCentre(i: number) {
       return client(slotLeft(tray, i, trayScroll) + tray.slot / 2, tray.top + tray.height / 2);
     },
+    saveNow: () => saveNow(),
+    get playedMs() { return timePlayed(); },
     /** Bring a loose piece's group to the top, so a test can grab it. */
     toTop(id: number) {
       raise(game!.state, game!.state.pieces[id]!.group);
@@ -648,4 +783,4 @@ if (import.meta.env.MODE !== 'production') {
 }
 
 resize();
-openStart();
+if (!tryResume()) openStart();

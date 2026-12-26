@@ -112,3 +112,10 @@ button.secondary { background: var(--btn2); color: var(--text); }
 #settings .swatches button[aria-pressed="true"] { outline-color: var(--accent); }
 .swatch { width: 84px; height: 56px; border-radius: 8px; display: flex; align-items: center; justify-content: center; }
 .swatch span { width: 52px; height: 34px; border-radius: 3px; border: 2px solid; }
+#toast {
+  position: fixed; left: 50%; top: 72px; transform: translateX(-50%);
+  max-width: min(560px, 90vw); padding: 12px 18px; border-radius: 10px;
+  background: var(--card); border: 1px solid var(--border); color: var(--text);
+  box-shadow: 0 8px 30px rgba(0,0,0,0.2);
+}
+#toast[hidden] { display: none; }

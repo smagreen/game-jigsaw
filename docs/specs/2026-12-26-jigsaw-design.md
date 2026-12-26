@@ -104,7 +104,11 @@ A relaxing jigsaw puzzle that runs in the browser, mainly on a full-size iPad in
 
 - One save slot in `localStorage`, under the key `jigsaw.save.v1`.
 - Contents: save version, image id, target and real piece counts, grid, seed, each piece's state (`tray` with its tray position / `table` with x, y / `placed`), groups, table zoom and pan, time played.
-- Saved after each drop and each tray change, at most once a second, and when the page is hidden (`visibilitychange`).
+- Saved after each drop, each tray change and each zoom or pan, at most once a second (always including the latest change), and at once when the page is hidden (`visibilitychange`, `pagehide`).
+- The view is saved as the world point at the centre of the table area plus the zoom, so it comes back sensibly even if the window size has changed.
+- Positions are stored to 0.1 px. Placed pieces are put back exactly in place on load.
+- A finished puzzle clears the save: there's nothing to resume, so the next visit opens the start card.
+- If saving fails (storage full or blocked), a notice says so. Play carries on.
 - A save that can't be read, or whose image id is no longer in the library, is set aside under `jigsaw.save.broken` and the app opens the picker. It doesn't crash.
 - Settings (start layout, background, sound, ghost image, timer) are saved separately under `jigsaw.settings`.
 - Size check: 300 pieces is about 15 KB of JSON, far below the limit.
@@ -178,3 +182,4 @@ What makes a good puzzle picture: lots of detail across the whole picture, varie
 - 2026-12-26 (phase 1): there's no tray yet, so a new puzzle scatters its pieces on the table around the frame. Phase 2 moves them into the tray.
 - 2026-12-26 (Steve, after phase 1): the player chooses a start layout, Tray or Scattered (§4), because scattering is how a real jigsaw is done. Desktop zoom is Ctrl + scroll wheel (§4).
 - 2026-12-26 (Steve, phase 2 feedback): Fit was wasting space, so it now fits the frame and loose pieces (§4). Too dark, so there are light backgrounds with a choice and Linen is the default (§4). The frame lacked contrast, so it now has a per-background frame colour, edge and shadow (§4). Pieces are scattered closer to the frame (§4).
+- 2026-12-26 (phase 3, builder's call): a finished puzzle clears the save, so a reload opens the start card instead of the finished picture. Zoom and pan are saved too.
