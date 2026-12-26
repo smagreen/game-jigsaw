@@ -32,7 +32,7 @@ test('start a 50-piece puzzle, place pieces by dragging, then finish', async ({ 
   await expect(page.locator('#start')).toBeHidden()
   await expect(page.locator('#progress')).toHaveText('0 / 54')
   // Restart with a fixed seed so piece positions are the same every run.
-  await page.evaluate(() => (window as any).__jigsaw.start(50, 1))
+  await page.evaluate(() => (window as any).__jigsaw.start(50, 1, 'scatter'))
 
   const h = hook(page)
   // Drag piece 0 (top-left corner) onto its place, a little off: it should snap in.
@@ -64,13 +64,14 @@ test('start a 50-piece puzzle, place pieces by dragging, then finish', async ({ 
   await expect(page.locator('#done')).toBeHidden()
 })
 
-test('a press on empty table moves nothing', async ({ page }) => {
+test('a drag on empty table moves no pieces', async ({ page }) => {
   await page.goto('/')
   await page.locator('#start-go').click()
-  await page.evaluate(() => (window as any).__jigsaw.start(50, 1))
-  const h = hook(page)
-  const before = await h.centre(5)
-  const frameCentre = await h.home(4 + 3 * 9) // inside the empty frame
+  await page.evaluate(() => (window as any).__jigsaw.start(50, 1, 'scatter'))
+  const positions = () => page.evaluate(() =>
+    (window as any).__jigsaw.state.pieces.map((p: any) => [p.x, p.y]) as number[][])
+  const before = await positions()
+  const frameCentre = await hook(page).home(4 + 3 * 9) // inside the empty frame
   await dragPiece(page, frameCentre, { x: frameCentre.x + 100, y: frameCentre.y })
-  expect(await h.centre(5)).toEqual(before)
+  expect(await positions()).toEqual(before)
 })

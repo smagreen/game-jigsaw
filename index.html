@@ -14,8 +14,28 @@
       <button id="new-btn" type="button">New puzzle</button>
       <span id="title"></span>
       <span id="progress"></span>
+      <button id="ref-btn" type="button" class="secondary icon" title="Show the finished picture" aria-pressed="false">👁 Picture</button>
+      <button id="fit-btn" type="button" class="secondary icon" title="Fit the table to the screen (0)">⤢ Fit</button>
     </header>
-    <canvas id="table"></canvas>
+    <main id="stage">
+      <canvas id="table"></canvas>
+      <div id="tray-ui" hidden>
+        <button id="tray-prev" type="button" class="secondary tray-nav" aria-label="Scroll tray left">◀</button>
+        <div class="tray-right">
+          <button id="tray-next" type="button" class="secondary tray-nav" aria-label="Scroll tray right">▶</button>
+          <button id="edges-btn" type="button" class="secondary" aria-pressed="false">Edges only<small id="tray-count"></small></button>
+        </div>
+      </div>
+      <div id="ref" hidden>
+        <div id="ref-head">
+          <span>Picture</span>
+          <label><input id="ghost-box" type="checkbox" /> Faint copy in frame</label>
+          <button id="ref-close" type="button" class="secondary" aria-label="Hide picture">✕</button>
+        </div>
+        <canvas id="ref-img"></canvas>
+        <div id="ref-size" aria-label="Resize"></div>
+      </div>
+    </main>
 
     <div id="start" class="overlay" hidden>
       <div class="card">
@@ -23,6 +43,11 @@
         <p id="start-image"></p>
         <p>How many pieces?</p>
         <div id="counts" class="counts"></div>
+        <p>Start with the pieces</p>
+        <div id="layouts" class="counts two">
+          <button type="button" data-layout="tray">In the tray<small>tip them out as you go</small></button>
+          <button type="button" data-layout="scatter">Scattered<small>all on the table</small></button>
+        </div>
         <div class="actions">
           <button id="start-cancel" type="button" class="secondary">Cancel</button>
           <button id="start-go" type="button">Start</button>

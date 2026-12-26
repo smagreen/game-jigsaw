@@ -16,15 +16,22 @@ export interface Piece {
   y: number;
   group: number;
   placed: boolean;
+  /** In the tray, not on the table. Tray pieces are never in a group with others. */
+  tray: boolean;
 }
+
+export type Layout = 'tray' | 'scatter';
 
 export interface PuzzleState {
   grid: Grid;
   cellW: number;
   cellH: number;
   pieces: Piece[];
-  /** Loose group ids, bottom to top. Placed pieces are drawn under all of them. */
+  layout: Layout;
+  /** Loose group ids on the table, bottom to top. Placed pieces are drawn under all of them. */
   order: number[];
+  /** Piece ids in the tray, left to right. */
+  trayOrder: number[];
 }
 
 export interface Rect {
@@ -41,7 +48,9 @@ export function tableRect(width: number, height: number): Rect {
   return { x: -mx, y: -my, w: width + 2 * mx, h: height + 2 * my };
 }
 
-export function newPuzzle(grid: Grid, width: number, height: number, seed: number): PuzzleState {
+export function newPuzzle(
+  grid: Grid, width: number, height: number, seed: number, layout: Layout = 'scatter',
+): PuzzleState {
   const cellW = width / grid.cols;
   const cellH = height / grid.rows;
   const rng = makeRng(seed ^ 0x9e3779b9);
@@ -51,11 +60,13 @@ export function newPuzzle(grid: Grid, width: number, height: number, seed: numbe
     for (let col = 0; col < grid.cols; col++) {
       const id = pieces.length;
       const { x, y } = scatterPoint(rng, table, width, height, cellW, cellH);
-      pieces.push({ id, col, row, x, y, group: id, placed: false });
+      pieces.push({ id, col, row, x, y, group: id, placed: false, tray: layout === 'tray' });
     }
   }
-  const order = shuffle(pieces.map((p) => p.id), rng);
-  return { grid, cellW, cellH, pieces, order };
+  const shuffled = shuffle(pieces.map((p) => p.id), rng);
+  return layout === 'tray'
+    ? { grid, cellW, cellH, pieces, layout, order: [], trayOrder: shuffled }
+    : { grid, cellW, cellH, pieces, layout, order: shuffled, trayOrder: [] };
 }
 
 /** A random spot on the table outside the frame (phase 1 has no tray yet). */
@@ -77,7 +88,7 @@ function shuffle<T>(a: T[], rng: () => number): T[] {
 }
 
 export function groupPieces(s: PuzzleState, group: number): Piece[] {
-  return s.pieces.filter((p) => p.group === group);
+  return s.pieces.filter((p) => p.group === group && !p.tray);
 }
 
 export function pieceAt(s: PuzzleState, col: number, row: number): Piece | undefined {
@@ -120,7 +131,7 @@ export function drop(s: PuzzleState, group: number, snap: number): DropResult {
     for (const p of groupPieces(s, group)) {
       for (const [dc, dr] of NEIGHBOURS) {
         const q = pieceAt(s, p.col + dc, p.row + dr);
-        if (!q || q.group === group) continue;
+        if (!q || q.tray || q.group === group) continue;
         const dx = q.x - p.x - dc * s.cellW;
         const dy = q.y - p.y - dr * s.cellH;
         const err = Math.hypot(dx, dy);
@@ -168,6 +179,35 @@ function placeGroup(s: PuzzleState, group: number): void {
     p.group = -1;
   }
   s.order = s.order.filter((g) => g !== group);
+}
+
+/** Move a piece out of the tray onto the table, its cell top-left at (x, y), on top. */
+export function takeFromTray(s: PuzzleState, id: number, x: number, y: number): void {
+  const p = s.pieces[id]!;
+  if (!p.tray) return;
+  p.tray = false;
+  p.x = x;
+  p.y = y;
+  p.group = id;
+  s.trayOrder = s.trayOrder.filter((t) => t !== id);
+  s.order.push(id);
+}
+
+/** Can this table group go back in the tray? Only a single loose piece can. */
+export function canReturnToTray(s: PuzzleState, group: number): boolean {
+  const ps = groupPieces(s, group);
+  return ps.length === 1 && !ps[0]!.placed && !ps[0]!.tray;
+}
+
+/** Put a single loose piece back in the tray at position `index` of trayOrder. */
+export function returnToTray(s: PuzzleState, group: number, index: number): boolean {
+  if (!canReturnToTray(s, group)) return false;
+  const p = groupPieces(s, group)[0]!;
+  p.tray = true;
+  s.order = s.order.filter((g) => g !== group);
+  const i = Math.max(0, Math.min(index, s.trayOrder.length));
+  s.trayOrder.splice(i, 0, p.id);
+  return true;
 }
 
 export function isComplete(s: PuzzleState): boolean {

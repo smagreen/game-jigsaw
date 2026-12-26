@@ -1,13 +1,18 @@
 import { gridFor, pieceCount, PIECE_TARGETS } from '../geometry/grid';
 import { randomSeed } from '../geometry/rng';
-import { makeShape, type PuzzleShape } from '../geometry/shapes';
+import { isEdgePiece, makeShape, type PuzzleShape } from '../geometry/shapes';
 import { drawTestPattern, TEST_IMAGE } from '../images/testPattern';
 import { makeSprites, type PieceSprite } from '../render/pieces';
-import { drawTable, type DrawExtras } from '../render/table';
-import { fitView, toScreen, toWorld, type View } from '../render/view';
+import { drawScene, type SceneExtras, type TrayView } from '../render/scene';
 import {
-  drop, groupPieces, isComplete, moveGroup, newPuzzle, raise, tableRect, type PuzzleState,
+  clampScroll, inTray, insertAt, pageSize, slotAt, slotLeft, trayLayout, type TrayLayout,
+} from '../render/trayLayout';
+import { clampView, fitView, toScreen, toWorld, zoomAt, zoomLimits, type View } from '../render/view';
+import {
+  canReturnToTray, drop, groupPieces, isComplete, moveGroup, newPuzzle, raise, returnToTray,
+  tableRect, takeFromTray, type Layout, type PuzzleState,
 } from '../state/puzzle';
+import { makeReferencePanel } from './reference';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('table');
@@ -21,6 +26,36 @@ for (const ev of ['gesturestart', 'gesturechange', 'dblclick']) {
 
 const image = drawTestPattern();
 
+// ---- Settings (kept between visits) ---------------------------------------
+
+interface Settings {
+  layout: Layout;
+  ghost: boolean;
+}
+const SETTINGS_KEY = 'jigsaw.settings';
+function loadSettings(): Settings {
+  const d: Settings = { layout: 'tray', ghost: false };
+  try {
+    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>;
+    return {
+      layout: raw.layout === 'scatter' ? 'scatter' : d.layout,
+      ghost: raw.ghost === true,
+    };
+  } catch {
+    return d;
+  }
+}
+const settings = loadSettings();
+function saveSettings(): void {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Storage full or blocked: settings just won't be remembered.
+  }
+}
+
+// ---- Game state -------------------------------------------------------------
+
 interface Game {
   shape: PuzzleShape;
   state: PuzzleState;
@@ -28,23 +63,59 @@ interface Game {
 }
 let game: Game | null = null;
 let view: View = { scale: 1, ox: 0, oy: 0 };
+let fitted = true; // view is "whole table fits": keep it so on resize
 let cssW = 0, cssH = 0, dpr = 1;
-const extras: DrawExtras = { dragging: null, glow: null, flash: 0 };
+const extras: SceneExtras = { dragging: null, glow: null, flash: 0, ghost: null };
+
+let tray: TrayLayout = trayLayout(0, 0);
+let edgesOnly = false;
+let trayScroll = 0;
+let trayVel = 0; // px per ms, for momentum after a swipe
+let trayTarget: number | null = null; // eased scroll after ◀ / ▶
+let trayGap: number | null = null; // open slot while a piece is carried over the tray
+
+const hasTray = () => game?.state.layout === 'tray';
+const areaH = () => (hasTray() ? tray.top : cssH);
+
+function visibleTray(): number[] {
+  if (!game) return [];
+  const { state, shape } = game;
+  if (!edgesOnly) return state.trayOrder;
+  return state.trayOrder.filter((id) => {
+    const p = state.pieces[id]!;
+    return isEdgePiece(shape, p.col, p.row);
+  });
+}
+
+/** trayOrder index for a drop at visible index `i` (the Edges filter hides some). */
+function trayIndexFor(i: number): number {
+  const state = game!.state;
+  const vis = visibleTray();
+  if (i < vis.length) return state.trayOrder.indexOf(vis[i]!);
+  return vis.length ? state.trayOrder.indexOf(vis[vis.length - 1]!) + 1 : state.trayOrder.length;
+}
 
 // ---- Starting a puzzle -----------------------------------------------------
 
-function startPuzzle(target: number, seed = randomSeed()): void {
+function startPuzzle(target: number, seed = randomSeed(), layout: Layout = settings.layout): void {
   const grid = gridFor(target, TEST_IMAGE.width / TEST_IMAGE.height);
   const shape = makeShape(grid, TEST_IMAGE.width, TEST_IMAGE.height, seed);
-  const state = newPuzzle(grid, TEST_IMAGE.width, TEST_IMAGE.height, seed);
+  const state = newPuzzle(grid, TEST_IMAGE.width, TEST_IMAGE.height, seed, layout);
   game = { shape, state, sprites: makeSprites(shape, image) };
   extras.dragging = null;
   extras.glow = null;
   extras.flash = 0;
+  gesture = { kind: 'none' };
+  trayScroll = 0;
+  trayVel = 0;
+  trayTarget = null;
+  edgesOnly = false;
   $('title').textContent = TEST_IMAGE.title;
   $('done').hidden = true;
+  reference.setImage(image, TEST_IMAGE.width, TEST_IMAGE.height);
+  fitted = true;
   resize();
-  updateProgress();
+  updateUi();
 }
 
 let chosen = 150;
@@ -65,9 +136,22 @@ function openStart(): void {
       return b;
     }),
   );
+  showLayoutChoice();
   $('start-image').textContent = TEST_IMAGE.title;
   $('start-cancel').hidden = game === null;
   $('start').hidden = false;
+}
+function showLayoutChoice(): void {
+  for (const b of $('layouts').querySelectorAll<HTMLButtonElement>('button')) {
+    b.setAttribute('aria-pressed', String(b.dataset.layout === settings.layout));
+  }
+}
+for (const b of $('layouts').querySelectorAll<HTMLButtonElement>('button')) {
+  b.onclick = () => {
+    settings.layout = b.dataset.layout === 'scatter' ? 'scatter' : 'tray';
+    saveSettings();
+    showLayoutChoice();
+  };
 }
 
 $('new-btn').onclick = openStart;
@@ -78,14 +162,68 @@ $('start-go').onclick = () => {
   startPuzzle(chosen);
 };
 $('done-admire').onclick = () => ($('done').hidden = true);
+$('fit-btn').onclick = () => fitTable();
 
-function updateProgress(): void {
-  if (!game) return;
-  const placed = game.state.pieces.filter((p) => p.placed).length;
-  $('progress').textContent = `${placed} / ${game.state.pieces.length}`;
+const reference = makeReferencePanel((shown) => {
+  $('ref-btn').setAttribute('aria-pressed', String(shown));
+});
+$('ref-btn').onclick = () => reference.toggle();
+const ghostBox = $<HTMLInputElement>('ghost-box');
+ghostBox.checked = settings.ghost;
+ghostBox.onchange = () => {
+  settings.ghost = ghostBox.checked;
+  saveSettings();
+  updateUi();
+};
+
+$('edges-btn').onclick = () => {
+  edgesOnly = !edgesOnly;
+  trayScroll = 0;
+  trayTarget = null;
+  trayVel = 0;
+  updateUi();
+};
+$('tray-prev').onclick = () => pageTray(-1);
+$('tray-next').onclick = () => pageTray(1);
+function pageTray(dir: number): void {
+  trayVel = 0;
+  trayTarget = clampScroll(tray, visibleTray().length, (trayTarget ?? trayScroll) + dir * pageSize(tray));
+  requestDraw();
 }
 
-// ---- Layout and drawing --------------------------------------------------
+function updateUi(): void {
+  if (!game) return;
+  const st = game.state;
+  const placed = st.pieces.filter((p) => p.placed).length;
+  $('progress').textContent = `${placed} / ${st.pieces.length}`;
+  $('tray-ui').hidden = !hasTray();
+  $('edges-btn').setAttribute('aria-pressed', String(edgesOnly));
+  const n = visibleTray().length;
+  $('tray-count').textContent = edgesOnly ? `${n} edge${n === 1 ? '' : 's'}` : `${n} in tray`;
+  extras.ghost = settings.ghost ? image : null;
+  trayScroll = clampScroll(tray, n, trayScroll);
+  requestDraw();
+}
+
+// ---- Layout, view and drawing -----------------------------------------------
+
+function table() {
+  return tableRect(game!.shape.width, game!.shape.height);
+}
+function limits() {
+  return zoomLimits(table(), cssW, areaH(), Math.min(game!.state.cellW, game!.state.cellH));
+}
+function setView(v: View): void {
+  view = clampView(v, table(), cssW, areaH());
+  fitted = false;
+  requestDraw();
+}
+function fitTable(): void {
+  if (!game) return;
+  view = fitView(table(), cssW, areaH());
+  fitted = true;
+  requestDraw();
+}
 
 function resize(): void {
   const r = canvas.getBoundingClientRect();
@@ -94,12 +232,21 @@ function resize(): void {
   cssH = r.height;
   canvas.width = Math.round(cssW * dpr);
   canvas.height = Math.round(cssH * dpr);
-  if (game) view = fitView(tableRect(game.shape.width, game.shape.height), cssW, cssH);
+  tray = trayLayout(cssW, cssH);
+  $('tray-ui').style.setProperty('--tray-h', `${tray.height}px`);
+  if (game) {
+    if (fitted) fitTable();
+    else {
+      const l = limits();
+      view = clampView(zoomAt(view, 1, 0, 0, l), table(), cssW, areaH());
+    }
+  }
   requestDraw();
 }
 window.addEventListener('resize', resize);
 
 let drawQueued = false;
+let lastFrame = 0;
 function requestDraw(): void {
   if (drawQueued) return;
   drawQueued = true;
@@ -107,15 +254,34 @@ function requestDraw(): void {
 }
 function frame(now: number): void {
   drawQueued = false;
+  const dt = lastFrame ? Math.min(50, now - lastFrame) : 16;
+  lastFrame = now;
   if (!game) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#2f3b33';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     return;
   }
-  drawTable(ctx, cssW, cssH, dpr, view, game.shape, game.state, game.sprites, extras, now);
-  // Keep animating while a glow or the finish flash is fading.
-  if ((extras.glow && now < extras.glow.until) || extras.flash > 0) requestDraw();
+  let animating = false;
+  const n = visibleTray().length;
+  if (trayTarget !== null) {
+    trayScroll += (trayTarget - trayScroll) * Math.min(1, dt / 80);
+    if (Math.abs(trayTarget - trayScroll) < 0.5) {
+      trayScroll = trayTarget;
+      trayTarget = null;
+    } else animating = true;
+  } else if (trayVel !== 0) {
+    const next = clampScroll(tray, n, trayScroll + trayVel * dt);
+    trayVel = next === trayScroll + trayVel * dt ? trayVel * Math.pow(0.94, dt / 16) : 0;
+    trayScroll = next;
+    if (Math.abs(trayVel) < 0.02) trayVel = 0;
+    else animating = true;
+  }
+  const trayView: TrayView | null = hasTray()
+    ? { layout: tray, ids: visibleTray(), scroll: trayScroll, gapAt: trayGap }
+    : null;
+  drawScene(ctx, cssW, cssH, dpr, view, game.shape, game.state, game.sprites, trayView, extras, now);
+  if ((extras.glow && now < extras.glow.until) || extras.flash > 0) animating = true;
   if (flashStart !== null) {
     const t = (now - flashStart) / 700;
     extras.flash = t < 1 ? Math.sin(Math.PI * t) : 0;
@@ -123,8 +289,10 @@ function frame(now: number): void {
       flashStart = null;
       showDone();
     }
-    requestDraw();
+    animating = true;
   }
+  if (animating) requestDraw();
+  else lastFrame = 0;
 }
 
 let flashStart: number | null = null;
@@ -134,7 +302,26 @@ function showDone(): void {
   $('done').hidden = false;
 }
 
-// ---- Dragging --------------------------------------------------------------
+// ---- Pointer input ----------------------------------------------------------
+//
+// One gesture at a time. A press on a table piece carries it; on empty table it
+// pans; a second finger turns a pan into a pinch. A press in the tray becomes a
+// scroll (sideways) or pulls the piece out (upwards) once it has moved a little.
+
+type Gesture =
+  | { kind: 'none' }
+  | { kind: 'piece'; pointer: number; group: number; lastX: number; lastY: number }
+  | { kind: 'trayPress'; pointer: number; id: number | null; startX: number; startY: number }
+  | { kind: 'trayScroll'; pointer: number; lastX: number; lastT: number; vel: number }
+  | { kind: 'pan'; pointer: number; lastX: number; lastY: number }
+  | { kind: 'pinch'; a: number; b: number; lastDist: number; lastMidX: number; lastMidY: number };
+let gesture: Gesture = { kind: 'none' };
+const pointers = new Map<number, { x: number; y: number; touch: boolean }>();
+
+function local(e: PointerEvent | WheelEvent): { x: number; y: number } {
+  const r = canvas.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
 
 /** Snap distance in world px: about a fifth of a piece, never under ~14 screen px. */
 function snapDistance(): number {
@@ -142,7 +329,7 @@ function snapDistance(): number {
   return Math.min(cell * 0.35, Math.max(cell * 0.22, 14 / view.scale));
 }
 
-/** The topmost loose group whose piece shape is under the point, if any. */
+/** The topmost loose group whose piece shape is under the world point, if any. */
 function groupAt(wx: number, wy: number): number | null {
   const { state, sprites, shape } = game!;
   const pad = shape.pad;
@@ -158,82 +345,254 @@ function groupAt(wx: number, wy: number): number | null {
   return null;
 }
 
-let drag: { pointer: number; group: number; lastX: number; lastY: number } | null = null;
+function startCarry(pointer: number, group: number, x: number, y: number): void {
+  raise(game!.state, group);
+  gesture = { kind: 'piece', pointer, group, lastX: x, lastY: y };
+  extras.dragging = group;
+  trayVel = 0;
+  trayTarget = null;
+  requestDraw();
+}
 
 canvas.addEventListener('pointerdown', (e) => {
-  if (!game || drag || !e.isPrimary) return;
-  const r = canvas.getBoundingClientRect();
-  const sx = e.clientX - r.left, sy = e.clientY - r.top;
-  const w = toWorld(view, sx, sy);
-  const group = groupAt(w.x, w.y);
-  if (group === null) return;
-  e.preventDefault();
+  if (!game) return;
+  const pt = local(e);
+  pointers.set(e.pointerId, { ...pt, touch: e.pointerType === 'touch' });
   canvas.setPointerCapture(e.pointerId);
-  raise(game.state, group);
-  drag = { pointer: e.pointerId, group, lastX: sx, lastY: sy };
-  extras.dragging = group;
-  requestDraw();
+  e.preventDefault();
+
+  if (gesture.kind === 'pan' && e.pointerType === 'touch' && pointers.get(gesture.pointer)?.touch) {
+    const a = pointers.get(gesture.pointer)!;
+    gesture = {
+      kind: 'pinch', a: gesture.pointer, b: e.pointerId,
+      lastDist: Math.max(1, Math.hypot(pt.x - a.x, pt.y - a.y)),
+      lastMidX: (pt.x + a.x) / 2, lastMidY: (pt.y + a.y) / 2,
+    };
+    return;
+  }
+  if (gesture.kind !== 'none') return; // one gesture at a time
+
+  if (hasTray() && inTray(tray, pt.x, pt.y)) {
+    const vis = visibleTray();
+    const i = slotAt(tray, vis.length, trayScroll, pt.x);
+    trayVel = 0;
+    trayTarget = null;
+    gesture = { kind: 'trayPress', pointer: e.pointerId, id: i >= 0 ? vis[i]! : null, startX: pt.x, startY: pt.y };
+    return;
+  }
+  const w = toWorld(view, pt.x, pt.y);
+  const group = pt.y < areaH() ? groupAt(w.x, w.y) : null;
+  if (group !== null) startCarry(e.pointerId, group, pt.x, pt.y);
+  else gesture = { kind: 'pan', pointer: e.pointerId, lastX: pt.x, lastY: pt.y };
 });
 
 canvas.addEventListener('pointermove', (e) => {
-  if (!game || !drag || e.pointerId !== drag.pointer) return;
-  const r = canvas.getBoundingClientRect();
-  const sx = e.clientX - r.left, sy = e.clientY - r.top;
-  moveGroup(game.state, drag.group, (sx - drag.lastX) / view.scale, (sy - drag.lastY) / view.scale);
-  drag.lastX = sx;
-  drag.lastY = sy;
-  requestDraw();
+  if (!game || !pointers.has(e.pointerId)) return;
+  const pt = local(e);
+  pointers.set(e.pointerId, { ...pt, touch: e.pointerType === 'touch' });
+  const g = gesture;
+  switch (g.kind) {
+    case 'piece': {
+      if (e.pointerId !== g.pointer) return;
+      moveGroup(game.state, g.group, (pt.x - g.lastX) / view.scale, (pt.y - g.lastY) / view.scale);
+      g.lastX = pt.x;
+      g.lastY = pt.y;
+      const overTray = hasTray() && inTray(tray, pt.x, pt.y) && canReturnToTray(game.state, g.group);
+      trayGap = overTray ? insertAt(tray, visibleTray().length, trayScroll, pt.x) : null;
+      requestDraw();
+      return;
+    }
+    case 'trayPress': {
+      if (e.pointerId !== g.pointer) return;
+      const dx = pt.x - g.startX, dy = pt.y - g.startY;
+      if (g.id !== null && dy < -8 && -dy > Math.abs(dx)) {
+        // Pull the piece out: it appears under the pointer at table size.
+        const w = toWorld(view, pt.x, pt.y);
+        const st = game.state;
+        takeFromTray(st, g.id, w.x - st.cellW / 2, w.y - st.cellH / 2);
+        updateUi();
+        startCarry(g.pointer, g.id, pt.x, pt.y);
+      } else if (Math.abs(dx) > 8) {
+        gesture = { kind: 'trayScroll', pointer: g.pointer, lastX: pt.x, lastT: e.timeStamp, vel: 0 };
+        trayScroll = clampScroll(tray, visibleTray().length, trayScroll - dx);
+        requestDraw();
+      }
+      return;
+    }
+    case 'trayScroll': {
+      if (e.pointerId !== g.pointer) return;
+      const dx = pt.x - g.lastX;
+      const dt = Math.max(1, e.timeStamp - g.lastT);
+      // Smoothed speed, capped at a brisk finger flick (~3 px/ms).
+      g.vel = Math.max(-3, Math.min(3, 0.7 * g.vel + 0.3 * (-dx / dt)));
+      g.lastX = pt.x;
+      g.lastT = e.timeStamp;
+      trayScroll = clampScroll(tray, visibleTray().length, trayScroll - dx);
+      requestDraw();
+      return;
+    }
+    case 'pan': {
+      if (e.pointerId !== g.pointer) return;
+      setView({ scale: view.scale, ox: view.ox + pt.x - g.lastX, oy: view.oy + pt.y - g.lastY });
+      g.lastX = pt.x;
+      g.lastY = pt.y;
+      return;
+    }
+    case 'pinch': {
+      const a = pointers.get(g.a), b = pointers.get(g.b);
+      if (!a || !b) return;
+      const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      let v = zoomAt(view, dist / g.lastDist, mx, my, limits());
+      v = { scale: v.scale, ox: v.ox + mx - g.lastMidX, oy: v.oy + my - g.lastMidY };
+      setView(v);
+      g.lastDist = dist;
+      g.lastMidX = mx;
+      g.lastMidY = my;
+      return;
+    }
+  }
 });
 
-function endDrag(e: PointerEvent): void {
-  if (!game || !drag || e.pointerId !== drag.pointer) return;
-  finishDrop(drag.group);
-  drag = null;
+function pointerEnd(e: PointerEvent): void {
+  if (!pointers.has(e.pointerId)) return;
+  const pt = local(e);
+  pointers.delete(e.pointerId);
+  if (!game) return;
+  const g = gesture;
+  switch (g.kind) {
+    case 'piece':
+      if (e.pointerId !== g.pointer) return;
+      gesture = { kind: 'none' };
+      finishCarry(g.group, pt.x, pt.y);
+      return;
+    case 'trayPress':
+      if (e.pointerId === g.pointer) gesture = { kind: 'none' };
+      return;
+    case 'trayScroll':
+      if (e.pointerId !== g.pointer) return;
+      gesture = { kind: 'none' };
+      // Fling only if the finger was still moving when it lifted.
+      trayVel = e.timeStamp - g.lastT < 60 ? g.vel : 0;
+      requestDraw();
+      return;
+    case 'pan':
+      if (e.pointerId === g.pointer) gesture = { kind: 'none' };
+      return;
+    case 'pinch': {
+      if (e.pointerId !== g.a && e.pointerId !== g.b) return;
+      // One finger lifted: carry on panning with the other.
+      const rest = e.pointerId === g.a ? g.b : g.a;
+      const p = pointers.get(rest);
+      gesture = p ? { kind: 'pan', pointer: rest, lastX: p.x, lastY: p.y } : { kind: 'none' };
+      return;
+    }
+  }
 }
-canvas.addEventListener('pointerup', endDrag);
-canvas.addEventListener('pointercancel', endDrag);
+canvas.addEventListener('pointerup', pointerEnd);
+canvas.addEventListener('pointercancel', pointerEnd);
+
+/** A carried group is let go at screen point (sx, sy). */
+function finishCarry(group: number, sx: number, sy: number): void {
+  const st = game!.state;
+  extras.dragging = null;
+  trayGap = null;
+  if (hasTray() && inTray(tray, sx, sy)) {
+    if (canReturnToTray(st, group)) {
+      returnToTray(st, group, trayIndexFor(insertAt(tray, visibleTray().length, trayScroll, sx)));
+      updateUi();
+      return;
+    }
+    // A joined group can't go back in the tray: leave it on the table just above it.
+    const lift = (sy - tray.top) / view.scale + st.cellH;
+    moveGroup(st, group, 0, -lift);
+  }
+  finishDrop(group);
+}
 
 function finishDrop(group: number): void {
   const state = game!.state;
-  const before = new Set(groupPieces(state, group).map((p) => p.id));
+  const before = groupPieces(state, group).map((p) => p.id);
   const result = drop(state, group, snapDistance());
-  extras.dragging = null;
   if (result.joins > 0 || result.placed) {
     // Glow the pieces that moved together: the dropped ones plus whatever they joined.
-    const ids = [...before];
-    const first = state.pieces[ids[0]!]!;
-    const joined = first.placed ? [...before] : groupPieces(state, first.group).map((p) => p.id);
-    extras.glow = { group: joined, until: performance.now() + 500 };
+    const first = state.pieces[before[0]!]!;
+    const ids = first.placed ? before : groupPieces(state, first.group).map((p) => p.id);
+    extras.glow = { ids, until: performance.now() + 500 };
   }
-  updateProgress();
+  updateUi();
   if (isComplete(state)) flashStart = performance.now();
   requestDraw();
 }
 
+// ---- Wheel and keys ----------------------------------------------------------
+
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault(); // never scroll or zoom the page
+  if (!game) return;
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? areaH() : 1;
+  const dx = e.deltaX * unit, dy = e.deltaY * unit;
+  const pt = local(e);
+  if (hasTray() && inTray(tray, pt.x, pt.y) && !e.ctrlKey) {
+    trayTarget = null;
+    trayVel = 0;
+    trayScroll = clampScroll(tray, visibleTray().length, trayScroll + (Math.abs(dx) > Math.abs(dy) ? dx : dy));
+    requestDraw();
+    return;
+  }
+  if (e.ctrlKey || e.metaKey) {
+    // Ctrl + wheel, or a trackpad pinch (browsers send it as Ctrl + wheel).
+    setView(zoomAt(view, Math.exp(-dy * 0.0025), pt.x, pt.y, limits()));
+  } else {
+    setView({ scale: view.scale, ox: view.ox - dx, oy: view.oy - dy });
+  }
+}, { passive: false });
+
+window.addEventListener('keydown', (e) => {
+  if (!game || !$('start').hidden || e.target instanceof HTMLInputElement) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
+  const cx = cssW / 2, cy = areaH() / 2;
+  if (e.key === '+' || e.key === '=') setView(zoomAt(view, 1.25, cx, cy, limits()));
+  else if (e.key === '-' || e.key === '_') setView(zoomAt(view, 0.8, cx, cy, limits()));
+  else if (e.key === '0') fitTable();
+  else return;
+  e.preventDefault();
+});
+
 // ---- Test hook (not in production builds) ------------------------------
 
 if (import.meta.env.MODE !== 'production') {
+  const client = (x: number, y: number) => {
+    const r = canvas.getBoundingClientRect();
+    return { x: x + r.left, y: y + r.top };
+  };
   (window as unknown as Record<string, unknown>).__jigsaw = {
-    start: (target: number, seed?: number) => startPuzzle(target, seed),
+    start: (target: number, seed?: number, layout?: Layout) => startPuzzle(target, seed, layout),
     get state() { return game?.state; },
+    get view() { return { ...view }; },
+    get trayScroll() { return trayScroll; },
+    visibleTray: () => [...visibleTray()],
     /** Screen (client) position of the centre of a piece's cell. */
     pieceCentre(id: number) {
       const p = game!.state.pieces[id]!;
-      const r = canvas.getBoundingClientRect();
       const s = toScreen(view, p.x + game!.state.cellW / 2, p.y + game!.state.cellH / 2);
-      return { x: s.x + r.left, y: s.y + r.top };
+      return client(s.x, s.y);
     },
     /** Screen position of the centre of a piece's true place in the frame. */
     homeCentre(id: number) {
       const p = game!.state.pieces[id]!;
-      const r = canvas.getBoundingClientRect();
       const st = game!.state;
       const s = toScreen(view, (p.col + 0.5) * st.cellW, (p.row + 0.5) * st.cellH);
-      return { x: s.x + r.left, y: s.y + r.top };
+      return client(s.x, s.y);
+    },
+    /** Screen position of the centre of visible tray slot i. */
+    slotCentre(i: number) {
+      return client(slotLeft(tray, i, trayScroll) + tray.slot / 2, tray.top + tray.height / 2);
     },
     /** Drop every loose piece into place, as if the player had. */
     solveAll() {
       const st = game!.state;
+      for (const id of [...st.trayOrder]) takeFromTray(st, id, 0, 0);
       for (const p of st.pieces) {
         if (p.placed) continue;
         moveGroup(st, p.group, p.col * st.cellW - p.x, p.row * st.cellH - p.y);

@@ -73,12 +73,14 @@ A relaxing jigsaw puzzle that runs in the browser, mainly on a full-size iPad in
 - **Top bar:** menu (new puzzle, settings, credits), reference picture 👁, fit to screen ⤢. If the timer setting is on, a small timer readout with pause sits here as well.
 - **Timer:** off by default, because the game is meant to be relaxing. A setting turns it on. Time played is always recorded in the save, so turning the timer on mid-puzzle shows the true time. With the timer off, no time is shown anywhere, the finish card included.
 - **Table:** most of the screen. The puzzle frame sits in the middle as a faint outline. Pieces can go anywhere on the table, inside or outside the frame.
-  - **Zoom and pan:** pinch zoom and two-finger pan on the iPad. On desktop, the mouse wheel zooms and dragging an empty part of the table pans. Zoom goes from "whole table fits" up to about 3×.
+  - **Zoom and pan:** on the iPad, pinch to zoom; drag with one or two fingers on empty table to pan. On desktop, **Ctrl + scroll wheel** zooms around the pointer (a trackpad pinch does the same), the plain scroll wheel pans, and dragging an empty part of the table pans. The keys + / − zoom and 0 fits the table. Zoom goes from "whole table fits" up to about 3×, or further when that still leaves pieces small.
 - **Tray (ribbon):** a strip along the bottom holding pieces not yet on the table, at a fixed size so they're easy to grab.
   - Swipe or the mouse wheel scrolls it sideways, with momentum. The ◀ ▶ buttons move a page at a time.
-  - Dragging a piece up out of the tray puts it on the table. Dropping a table piece (or group) on the tray sends it back.
+  - Dragging a piece up out of the tray puts it on the table; a sideways swipe scrolls instead. Dropping a single loose piece on the tray sends it back to where it was dropped. A joined group can't go back: dropped on the tray, it stays on the table just above it.
   - The **Edges** toggle shows only edge pieces. The order is shuffled at the start and then stays the same.
-  - The tray starts full: all pieces begin in the tray, none on the table **(builder's call; an option to "scatter all onto the table" can come later)**.
+- **Start layout (player's choice on the start card, remembered for next time):**
+  - **Tray:** every piece starts in the tray and the table is empty. This is the default.
+  - **Scattered:** every piece starts face up on the table around the frame, like tipping out the box. There's no tray in this layout and the table gets the whole screen.
 - **Reference picture (👁):** a floating panel with the full picture. It can be dragged and resized, and is hidden or shown by the button. As a setting, a faint "ghost" of the picture can also be shown inside the frame **(builder's call: default off)**.
 - **Orientation:** the layout is designed for a landscape screen. In portrait it still works, with the same layout; portrait images (§3.3) suit it best.
 
@@ -92,7 +94,7 @@ A relaxing jigsaw puzzle that runs in the browser, mainly on a full-size iPad in
 
 ## 6. Choosing a puzzle
 
-- **Picker screen:** category tabs (§8) then a grid of thumbnails. Choosing a thumbnail shows a larger preview, the credit and the piece-count choice (§3.1), then **Start**.
+- **Picker screen:** category tabs (§8) then a grid of thumbnails. Choosing a thumbnail shows a larger preview, the credit, the piece-count choice (§3.1) and the start layout (§4), then **Start**.
 - **Resume:** when a save exists the app opens straight into it. The picker shows a "Continue" card at the top.
 - **Replace:** starting a new puzzle while one is in progress asks "Replace your puzzle in progress?".
 
@@ -172,3 +174,4 @@ What makes a good puzzle picture: lots of detail across the whole picture, varie
 - 2026-12-26: the six categories in §8.1 are agreed. Timer off by default, with a setting to turn it on. 3:2 landscape is the default, and portrait images are allowed as an option.
 - 2026-12-26 (phase 1, builder's call): Canvas 2D instead of Pixi.js (§9). It's simpler, has no WebGL quirks in headless test browsers, and pre-cut bitmaps keep it fast. Revisit if phase 2's zoom is slow on the iPad.
 - 2026-12-26 (phase 1): there's no tray yet, so a new puzzle scatters its pieces on the table around the frame. Phase 2 moves them into the tray.
+- 2026-12-26 (Steve, after phase 1): the player chooses a start layout, Tray or Scattered (§4), because scattering is how a real jigsaw is done. Desktop zoom is Ctrl + scroll wheel (§4).

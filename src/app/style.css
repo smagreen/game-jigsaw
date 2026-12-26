@@ -23,7 +23,43 @@ body { display: flex; flex-direction: column; }
 }
 #title { flex: 1; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #progress { opacity: 0.7; font-variant-numeric: tabular-nums; }
-#table { flex: 1; width: 100%; min-height: 0; display: block; touch-action: none; }
+#stage { flex: 1; min-height: 0; position: relative; }
+#table { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+button.icon { padding: 8px 12px; }
+#tray-ui {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  height: var(--tray-h, 116px);
+  pointer-events: none;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 6px;
+}
+#tray-ui[hidden] { display: none; }
+#tray-ui button { pointer-events: auto; }
+.tray-nav { width: 40px; padding: 0; }
+.tray-right { display: flex; gap: 6px; align-items: center; }
+#edges-btn { width: 92px; padding: 6px 8px; line-height: 1.1; }
+#edges-btn small { display: block; font-weight: 400; font-size: 12px; opacity: 0.8; }
+#edges-btn[aria-pressed="true"] { background: #e8b04b; color: #1f2722; }
+#ref {
+  position: absolute; top: 12px; right: 12px; width: 340px;
+  background: #26302a; border: 1px solid #3b483f; border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0,0,0,0.45); overflow: hidden;
+  touch-action: none;
+}
+#ref[hidden] { display: none; }
+#ref-head {
+  display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 12px;
+  cursor: move; font-size: 14px;
+}
+#ref-head span { flex: 1; font-weight: 600; }
+#ref-head label { display: flex; align-items: center; gap: 6px; opacity: 0.85; cursor: pointer; }
+#ref-head input { width: 18px; height: 18px; }
+#ref-head button { min-height: 36px; padding: 4px 12px; }
+#ref-img { display: block; width: 100%; }
+#ref-size {
+  position: absolute; right: 0; bottom: 0; width: 28px; height: 28px; cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 55%, rgba(255,255,255,0.45) 55%, rgba(255,255,255,0.45) 62%, transparent 62%, transparent 72%, rgba(255,255,255,0.45) 72%, rgba(255,255,255,0.45) 79%, transparent 79%);
+}
 button {
   font: inherit;
   padding: 10px 18px;
@@ -56,6 +92,7 @@ button.secondary { background: #3a463e; color: #f3efe6; }
 }
 .card h1 { margin: 0 0 8px; font-size: 26px; }
 .counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 8px 0 20px; }
+.counts.two { grid-template-columns: repeat(2, 1fr); }
 .counts button { background: #3a463e; color: #f3efe6; }
 .counts button[aria-pressed="true"] { background: #e8b04b; color: #1f2722; }
 .counts small { display: block; font-weight: 400; opacity: 0.75; font-size: 12px; }
