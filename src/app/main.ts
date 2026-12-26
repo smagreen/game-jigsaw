@@ -9,10 +9,11 @@ import {
 } from '../render/trayLayout';
 import { clampView, fitView, toScreen, toWorld, zoomAt, zoomLimits, type View } from '../render/view';
 import {
-  canReturnToTray, drop, groupPieces, isComplete, moveGroup, newPuzzle, raise, returnToTray,
+  canReturnToTray, contentRect, drop, groupPieces, isComplete, moveGroup, newPuzzle, raise, returnToTray,
   tableRect, takeFromTray, type Layout, type PuzzleState,
 } from '../state/puzzle';
 import { makeReferencePanel } from './reference';
+import { applyTheme, DEFAULT_THEME, THEMES, themeById } from './themes';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('table');
@@ -31,15 +32,17 @@ const image = drawTestPattern();
 interface Settings {
   layout: Layout;
   ghost: boolean;
+  theme: string;
 }
 const SETTINGS_KEY = 'jigsaw.settings';
 function loadSettings(): Settings {
-  const d: Settings = { layout: 'tray', ghost: false };
+  const d: Settings = { layout: 'tray', ghost: false, theme: DEFAULT_THEME };
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>;
     return {
       layout: raw.layout === 'scatter' ? 'scatter' : d.layout,
       ghost: raw.ghost === true,
+      theme: typeof raw.theme === 'string' ? themeById(raw.theme).id : d.theme,
     };
   } catch {
     return d;
@@ -65,7 +68,7 @@ let game: Game | null = null;
 let view: View = { scale: 1, ox: 0, oy: 0 };
 let fitted = true; // view is "whole table fits": keep it so on resize
 let cssW = 0, cssH = 0, dpr = 1;
-const extras: SceneExtras = { dragging: null, glow: null, flash: 0, ghost: null };
+const extras: SceneExtras = { dragging: null, glow: null, flash: 0, ghost: null, palette: applyTheme(settings.theme) };
 
 let tray: TrayLayout = trayLayout(0, 0);
 let edgesOnly = false;
@@ -164,6 +167,41 @@ $('start-go').onclick = () => {
 $('done-admire').onclick = () => ($('done').hidden = true);
 $('fit-btn').onclick = () => fitTable();
 
+// ---- Settings: background colour ---------------------------------------------
+
+function showSwatches(): void {
+  const box = $('swatches');
+  box.replaceChildren(
+    ...THEMES.map((t) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.theme = t.id;
+      b.setAttribute('aria-pressed', String(t.id === settings.theme));
+      const sw = document.createElement('span');
+      sw.className = 'swatch';
+      sw.style.background = t.palette.table;
+      const fr = document.createElement('span');
+      fr.style.background = t.palette.frame;
+      fr.style.borderColor = t.palette.frameEdge;
+      sw.append(fr);
+      b.append(sw, t.name);
+      b.onclick = () => {
+        settings.theme = t.id;
+        saveSettings();
+        extras.palette = applyTheme(t.id);
+        showSwatches();
+        requestDraw();
+      };
+      return b;
+    }),
+  );
+}
+$('settings-btn').onclick = () => {
+  showSwatches();
+  $('settings').hidden = false;
+};
+$('settings-done').onclick = () => ($('settings').hidden = true);
+
 const reference = makeReferencePanel((shown) => {
   $('ref-btn').setAttribute('aria-pressed', String(shown));
 });
@@ -218,9 +256,11 @@ function setView(v: View): void {
   fitted = false;
   requestDraw();
 }
+/** Fit the frame and the loose pieces on the table, not the whole (mostly empty) table. */
 function fitTable(): void {
   if (!game) return;
-  view = fitView(table(), cssW, areaH());
+  const { state, shape } = game;
+  view = clampView(fitView(contentRect(state, shape.width, shape.height, shape.pad), cssW, areaH()), table(), cssW, areaH());
   fitted = true;
   requestDraw();
 }
@@ -258,7 +298,7 @@ function frame(now: number): void {
   lastFrame = now;
   if (!game) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#2f3b33';
+    ctx.fillStyle = extras.palette.table;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     return;
   }
@@ -549,7 +589,7 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 window.addEventListener('keydown', (e) => {
-  if (!game || !$('start').hidden || e.target instanceof HTMLInputElement) return;
+  if (!game || !$('start').hidden || !$('settings').hidden || e.target instanceof HTMLInputElement) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
   const cx = cssW / 2, cy = areaH() / 2;
   if (e.key === '+' || e.key === '=') setView(zoomAt(view, 1.25, cx, cy, limits()));
@@ -588,6 +628,11 @@ if (import.meta.env.MODE !== 'production') {
     /** Screen position of the centre of visible tray slot i. */
     slotCentre(i: number) {
       return client(slotLeft(tray, i, trayScroll) + tray.slot / 2, tray.top + tray.height / 2);
+    },
+    /** Bring a loose piece's group to the top, so a test can grab it. */
+    toTop(id: number) {
+      raise(game!.state, game!.state.pieces[id]!.group);
+      requestDraw();
     },
     /** Drop every loose piece into place, as if the player had. */
     solveAll() {

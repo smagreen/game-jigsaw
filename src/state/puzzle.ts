@@ -43,9 +43,29 @@ export interface Rect {
 
 /** The table: the frame plus a margin all round for loose pieces. */
 export function tableRect(width: number, height: number): Rect {
-  const mx = width * 0.5;
-  const my = height * 0.5;
-  return { x: -mx, y: -my, w: width + 2 * mx, h: height + 2 * my };
+  return marginRect(width, height, 0.5);
+}
+
+/** The frame grown by `m` × its own size on every side. */
+function marginRect(width: number, height: number, m: number): Rect {
+  return { x: -width * m, y: -height * m, w: width * (1 + 2 * m), h: height * (1 + 2 * m) };
+}
+
+/**
+ * What "Fit" shows: the frame plus every loose piece on the table (tabs
+ * included), with a small margin all round.
+ */
+export function contentRect(s: PuzzleState, width: number, height: number, pad: number): Rect {
+  let x0 = 0, y0 = 0, x1 = width, y1 = height;
+  for (const p of s.pieces) {
+    if (p.tray || p.placed) continue;
+    x0 = Math.min(x0, p.x - pad);
+    y0 = Math.min(y0, p.y - pad);
+    x1 = Math.max(x1, p.x + s.cellW + pad);
+    y1 = Math.max(y1, p.y + s.cellH + pad);
+  }
+  const m = Math.max(width, height) * 0.04;
+  return { x: x0 - m, y: y0 - m, w: x1 - x0 + 2 * m, h: y1 - y0 + 2 * m };
 }
 
 export function newPuzzle(
@@ -54,12 +74,14 @@ export function newPuzzle(
   const cellW = width / grid.cols;
   const cellH = height / grid.rows;
   const rng = makeRng(seed ^ 0x9e3779b9);
-  const table = tableRect(width, height);
+  // Scatter a little closer in than the table's edge, so the starting view is
+  // bigger; the rest of the table is still there to spread pieces out.
+  const scatter = marginRect(width, height, 0.3);
   const pieces: Piece[] = [];
   for (let row = 0; row < grid.rows; row++) {
     for (let col = 0; col < grid.cols; col++) {
       const id = pieces.length;
-      const { x, y } = scatterPoint(rng, table, width, height, cellW, cellH);
+      const { x, y } = scatterPoint(rng, scatter, width, height, cellW, cellH);
       pieces.push({ id, col, row, x, y, group: id, placed: false, tray: layout === 'tray' });
     }
   }

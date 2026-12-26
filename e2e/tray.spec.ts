@@ -32,7 +32,7 @@ async function pageSizeOf(page: Page) {
     const w = window as any
     const a = w.__jigsaw.slotCentre(0).x, b = w.__jigsaw.slotCentre(1).x
     const stepPx = b - a
-    const tray = document.getElementById('table')!.getBoundingClientRect().width - 52 - 150
+    const tray = document.getElementById('table')!.getBoundingClientRect().width - 52 - 162
     return Math.max(stepPx, Math.floor(tray / stepPx - 1) * stepPx)
   })
 }
@@ -149,4 +149,28 @@ test('the reference picture shows, hides and can add a faint copy', async ({ pag
   await page.locator('#start-go').click()
   await page.locator('#ref-btn').click()
   await expect(page.locator('#ghost-box')).toBeChecked()
+})
+
+test('Fit fills the screen with the frame; the background choice is remembered', async ({ page }) => {
+  await open(page)
+  const h = j(page)
+  await h.start('tray')
+  // With the tray layout and an empty table, the frame should fill most of the space.
+  const tl = await h.home(0), br = await h.home(53)
+  const box = await page.locator('#table').boundingBox()
+  const cell = (await h.home(1)).x - tl.x
+  const frameW = br.x - tl.x + cell
+  const frameH = br.y - tl.y + cell
+  const areaH = box!.height - (box!.height >= 600 ? 116 : 92)
+  expect(Math.max(frameW / box!.width, frameH / areaH)).toBeGreaterThan(0.85)
+
+  await page.locator('#settings-btn').click()
+  await expect(page.locator('#swatches button')).toHaveCount(5)
+  await expect(page.locator('#swatches [data-theme="linen"]')).toHaveAttribute('aria-pressed', 'true')
+  await page.locator('#swatches [data-theme="slate"]').click()
+  await page.locator('#settings-done').click()
+  const bg = () => page.evaluate(() => getComputedStyle(document.getElementById('bar')!).backgroundColor)
+  expect(await bg()).toBe('rgb(31, 39, 34)')
+  await page.reload()
+  expect(await bg()).toBe('rgb(31, 39, 34)')
 })

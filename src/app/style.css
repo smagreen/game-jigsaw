@@ -1,10 +1,16 @@
+:root {
+  /* Defaults = Linen; themes.ts overrides these at start-up. */
+  --bg: #f4eee3; --text: #3a3128; --border: #d6c9b2; --card: #fbf8f2; --btn2: #e6dccb;
+  --overlay: rgba(60,45,30,0.30); --handle: rgba(0,0,0,0.35);
+  --accent: #e8b04b; --accent-text: #2b2116;
+}
 * { box-sizing: border-box; }
 html, body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: #1f2722;
-  color: #f3efe6;
+  background: var(--bg);
+  color: var(--text);
   font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
   -webkit-user-select: none;
   user-select: none;
@@ -18,8 +24,8 @@ body { display: flex; flex-direction: column; }
   gap: 16px;
   padding: 8px 14px;
   padding-top: max(8px, env(safe-area-inset-top));
-  background: #1f2722;
-  border-bottom: 1px solid #36423a;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
 }
 #title { flex: 1; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #progress { opacity: 0.7; font-variant-numeric: tabular-nums; }
@@ -37,13 +43,13 @@ button.icon { padding: 8px 12px; }
 #tray-ui button { pointer-events: auto; }
 .tray-nav { width: 40px; padding: 0; }
 .tray-right { display: flex; gap: 6px; align-items: center; }
-#edges-btn { width: 92px; padding: 6px 8px; line-height: 1.1; }
+#edges-btn { width: 104px; padding: 6px 8px; line-height: 1.15; white-space: nowrap; font-size: 15px; }
 #edges-btn small { display: block; font-weight: 400; font-size: 12px; opacity: 0.8; }
-#edges-btn[aria-pressed="true"] { background: #e8b04b; color: #1f2722; }
+#edges-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
 #ref {
   position: absolute; top: 12px; right: 12px; width: 340px;
-  background: #26302a; border: 1px solid #3b483f; border-radius: 12px;
-  box-shadow: 0 12px 40px rgba(0,0,0,0.45); overflow: hidden;
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0,0,0,0.25); overflow: hidden;
   touch-action: none;
 }
 #ref[hidden] { display: none; }
@@ -58,7 +64,7 @@ button.icon { padding: 8px 12px; }
 #ref-img { display: block; width: 100%; }
 #ref-size {
   position: absolute; right: 0; bottom: 0; width: 28px; height: 28px; cursor: nwse-resize;
-  background: linear-gradient(135deg, transparent 55%, rgba(255,255,255,0.45) 55%, rgba(255,255,255,0.45) 62%, transparent 62%, transparent 72%, rgba(255,255,255,0.45) 72%, rgba(255,255,255,0.45) 79%, transparent 79%);
+  background: linear-gradient(135deg, transparent 55%, var(--handle) 55%, var(--handle) 62%, transparent 62%, transparent 72%, var(--handle) 72%, var(--handle) 79%, transparent 79%);
 }
 button {
   font: inherit;
@@ -66,34 +72,43 @@ button {
   min-height: 44px;
   border-radius: 10px;
   border: 0;
-  background: #e8b04b;
-  color: #1f2722;
+  background: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
   cursor: pointer;
 }
-button.secondary { background: #3a463e; color: #f3efe6; }
+button.secondary { background: var(--btn2); color: var(--text); }
 .overlay {
   position: fixed;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(10, 14, 12, 0.55);
+  background: var(--overlay);
 }
 .overlay[hidden] { display: none; }
 .card {
-  background: #26302a;
-  border: 1px solid #3b483f;
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: 16px;
   padding: 24px 28px;
   min-width: 320px;
   max-width: 90vw;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
 }
 .card h1 { margin: 0 0 8px; font-size: 26px; }
 .counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 8px 0 20px; }
 .counts.two { grid-template-columns: repeat(2, 1fr); }
-.counts button { background: #3a463e; color: #f3efe6; }
-.counts button[aria-pressed="true"] { background: #e8b04b; color: #1f2722; }
+.counts button { background: var(--btn2); color: var(--text); }
+.counts button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
 .counts small { display: block; font-weight: 400; opacity: 0.75; font-size: 12px; }
 .actions { display: flex; justify-content: flex-end; gap: 10px; }
+#settings .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin: 8px 0 20px; }
+#settings .swatches button {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  background: var(--btn2); color: var(--text); padding: 10px; font-weight: 500;
+  outline: 3px solid transparent; outline-offset: 2px;
+}
+#settings .swatches button[aria-pressed="true"] { outline-color: var(--accent); }
+.swatch { width: 84px; height: 56px; border-radius: 8px; display: flex; align-items: center; justify-content: center; }
+.swatch span { width: 52px; height: 34px; border-radius: 3px; border: 2px solid; }

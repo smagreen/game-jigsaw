@@ -8,7 +8,12 @@ const hook = (page: Page) => ({
     const p = (window as any).__jigsaw.state.pieces[i]
     return { id: p.id, col: p.col, row: p.row, placed: p.placed, group: p.group } as PieceInfo
   }, id),
-  centre: (id: number) => page.evaluate((i) => (window as any).__jigsaw.pieceCentre(i) as Pt, id),
+  /** Centre of a piece on screen, after bringing it to the top so a press grabs it. */
+  centre: (id: number) => page.evaluate((i) => {
+    const j = (window as any).__jigsaw
+    j.toTop(i)
+    return j.pieceCentre(i) as Pt
+  }, id),
   home: (id: number) => page.evaluate((i) => (window as any).__jigsaw.homeCentre(i) as Pt, id),
 })
 

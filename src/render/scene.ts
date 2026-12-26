@@ -3,12 +3,14 @@ import type { PuzzleState } from '../state/puzzle';
 import type { PieceSprite } from './pieces';
 import { slotLeft, viewport, type TrayLayout } from './trayLayout';
 import type { View } from './view';
+import type { Palette } from '../app/themes';
 
 export interface SceneExtras {
   dragging: number | null; // table group being dragged: drawn last, lifted, over the tray too
   glow: { ids: number[]; until: number } | null; // pieces that just joined or placed
   flash: number; // 0..1 brightness of the finish flash
   ghost: CanvasImageSource | null; // faint picture in the frame, if the setting is on
+  palette: Palette;
 }
 
 export interface TrayView {
@@ -18,9 +20,6 @@ export interface TrayView {
   /** Slot index to leave open, where a piece being carried would go back in. */
   gapAt: number | null;
 }
-
-const TABLE = '#2f3b33';
-const TRAY = '#232c26';
 
 export function drawScene(
   g: CanvasRenderingContext2D,
@@ -37,7 +36,8 @@ export function drawScene(
 ): void {
   const tableH = tray ? tray.layout.top : cssH;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.fillStyle = TABLE;
+  const pal = extras.palette;
+  g.fillStyle = pal.table;
   g.fillRect(0, 0, cssW, tableH);
 
   // ---- Table, clipped so nothing draws over the tray except the carried piece.
@@ -46,15 +46,22 @@ export function drawScene(
   g.rect(0, 0, cssW, tableH);
   g.clip();
   g.setTransform(dpr * view.scale, 0, 0, dpr * view.scale, dpr * view.ox, dpr * view.oy);
-  g.fillStyle = 'rgba(0,0,0,0.18)';
+  // The frame: its own colour, a soft shadow round it and a firm edge, so it
+  // stands out clearly from the table.
+  g.save();
+  g.shadowColor = 'rgba(0,0,0,0.25)';
+  g.shadowBlur = 12 * dpr;
+  g.shadowOffsetY = 2 * dpr;
+  g.fillStyle = pal.frame;
   g.fillRect(0, 0, shape.width, shape.height);
+  g.restore();
   if (extras.ghost) {
     g.globalAlpha = 0.18;
     g.drawImage(extras.ghost, 0, 0, shape.width, shape.height);
     g.globalAlpha = 1;
   }
-  g.lineWidth = 2 / view.scale;
-  g.strokeStyle = 'rgba(255,255,255,0.25)';
+  g.lineWidth = 2.5 / view.scale;
+  g.strokeStyle = pal.frameEdge;
   g.strokeRect(0, 0, shape.width, shape.height);
 
   const glowing = extras.glow && now < extras.glow.until ? new Set(extras.glow.ids) : null;
@@ -102,7 +109,7 @@ export function drawScene(
   g.restore();
 
   // ---- Tray.
-  if (tray) drawTray(g, dpr, shape, sprites, tray);
+  if (tray) drawTray(g, dpr, shape, sprites, tray, pal);
 
   // ---- The carried group, over everything.
   if (extras.dragging !== null) {
@@ -117,12 +124,14 @@ export function drawScene(
   }
 }
 
-function drawTray(g: CanvasRenderingContext2D, dpr: number, shape: PuzzleShape, sprites: PieceSprite[], tray: TrayView) {
+function drawTray(
+  g: CanvasRenderingContext2D, dpr: number, shape: PuzzleShape, sprites: PieceSprite[], tray: TrayView, pal: Palette,
+) {
   const t = tray.layout;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.fillStyle = TRAY;
+  g.fillStyle = pal.tray;
   g.fillRect(0, t.top, t.width, t.height);
-  g.fillStyle = 'rgba(255,255,255,0.08)';
+  g.fillStyle = pal.trayEdge;
   g.fillRect(0, t.top, t.width, 1);
   g.save();
   g.beginPath();
@@ -136,7 +145,7 @@ function drawTray(g: CanvasRenderingContext2D, dpr: number, shape: PuzzleShape, 
     const slot = tray.gapAt !== null && i >= tray.gapAt ? i + 1 : i;
     const x0 = slotLeft(t, slot, tray.scroll);
     if (x0 + t.slot < t.padLeft || x0 > t.padLeft + viewport(t)) return;
-    g.fillStyle = 'rgba(255,255,255,0.04)';
+    g.fillStyle = pal.slot;
     g.fillRect(x0, y0, t.slot, t.slot);
     const sp = sprites[id]!;
     g.drawImage(sp.canvas, x0 + (t.slot - bw * k) / 2, y0 + (t.slot - bh * k) / 2, bw * k, bh * k);

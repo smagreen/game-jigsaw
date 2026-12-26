@@ -70,7 +70,9 @@ A relaxing jigsaw puzzle that runs in the browser, mainly on a full-size iPad in
 └──────────────────────────────────────────────┘
 ```
 
-- **Top bar:** menu (new puzzle, settings, credits), reference picture 👁, fit to screen ⤢. If the timer setting is on, a small timer readout with pause sits here as well.
+- **Top bar:** new puzzle, reference picture 👁, Fit ⤢, Settings ⚙ (credits join it in phase 4).
+- **Fit (and the starting view)** fits the frame plus any loose pieces on the table, with a small margin. It doesn't fit the whole table, which is mostly empty. With the tray layout and nothing on the table yet, the frame fills the screen. Zooming out still shows the whole table.
+- **Backgrounds (Settings):** Linen (default), Sage, Sky, Blush, all light, and Slate (dark). Each sets the table, tray, top bar, cards and buttons. Each has a frame colour that contrasts clearly with its table, plus a firm frame edge and a soft shadow. The choice is remembered. If the timer setting is on, a small timer readout with pause sits here as well.
 - **Timer:** off by default, because the game is meant to be relaxing. A setting turns it on. Time played is always recorded in the save, so turning the timer on mid-puzzle shows the true time. With the timer off, no time is shown anywhere, the finish card included.
 - **Table:** most of the screen. The puzzle frame sits in the middle as a faint outline. Pieces can go anywhere on the table, inside or outside the frame.
   - **Zoom and pan:** on the iPad, pinch to zoom; drag with one or two fingers on empty table to pan. On desktop, **Ctrl + scroll wheel** zooms around the pointer (a trackpad pinch does the same), the plain scroll wheel pans, and dragging an empty part of the table pans. The keys + / − zoom and 0 fits the table. Zoom goes from "whole table fits" up to about 3×, or further when that still leaves pieces small.
@@ -80,7 +82,7 @@ A relaxing jigsaw puzzle that runs in the browser, mainly on a full-size iPad in
   - The **Edges** toggle shows only edge pieces. The order is shuffled at the start and then stays the same.
 - **Start layout (player's choice on the start card, remembered for next time):**
   - **Tray:** every piece starts in the tray and the table is empty. This is the default.
-  - **Scattered:** every piece starts face up on the table around the frame, like tipping out the box. There's no tray in this layout and the table gets the whole screen.
+  - **Scattered:** every piece starts face up on the table around the frame, within 30% of the frame's size on each side, like tipping out the box. There's no tray in this layout and the table gets the whole screen.
 - **Reference picture (👁):** a floating panel with the full picture. It can be dragged and resized, and is hidden or shown by the button. As a setting, a faint "ghost" of the picture can also be shown inside the frame **(builder's call: default off)**.
 - **Orientation:** the layout is designed for a landscape screen. In portrait it still works, with the same layout; portrait images (§3.3) suit it best.
 
@@ -104,7 +106,7 @@ A relaxing jigsaw puzzle that runs in the browser, mainly on a full-size iPad in
 - Contents: save version, image id, target and real piece counts, grid, seed, each piece's state (`tray` with its tray position / `table` with x, y / `placed`), groups, table zoom and pan, time played.
 - Saved after each drop and each tray change, at most once a second, and when the page is hidden (`visibilitychange`).
 - A save that can't be read, or whose image id is no longer in the library, is set aside under `jigsaw.save.broken` and the app opens the picker. It doesn't crash.
-- Settings (sound, ghost image, timer) are saved separately under `jigsaw.settings`.
+- Settings (start layout, background, sound, ghost image, timer) are saved separately under `jigsaw.settings`.
 - Size check: 300 pieces is about 15 KB of JSON, far below the limit.
 
 ## 8. Image library
@@ -175,3 +177,4 @@ What makes a good puzzle picture: lots of detail across the whole picture, varie
 - 2026-12-26 (phase 1, builder's call): Canvas 2D instead of Pixi.js (§9). It's simpler, has no WebGL quirks in headless test browsers, and pre-cut bitmaps keep it fast. Revisit if phase 2's zoom is slow on the iPad.
 - 2026-12-26 (phase 1): there's no tray yet, so a new puzzle scatters its pieces on the table around the frame. Phase 2 moves them into the tray.
 - 2026-12-26 (Steve, after phase 1): the player chooses a start layout, Tray or Scattered (§4), because scattering is how a real jigsaw is done. Desktop zoom is Ctrl + scroll wheel (§4).
+- 2026-12-26 (Steve, phase 2 feedback): Fit was wasting space, so it now fits the frame and loose pieces (§4). Too dark, so there are light backgrounds with a choice and Linen is the default (§4). The frame lacked contrast, so it now has a per-background frame colour, edge and shadow (§4). Pieces are scattered closer to the frame (§4).

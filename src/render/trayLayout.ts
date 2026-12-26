@@ -14,7 +14,7 @@ export interface TrayLayout {
 
 export function trayLayout(canvasW: number, canvasH: number): TrayLayout {
   const height = canvasH >= 600 ? 116 : 92;
-  return { top: canvasH - height, height, width: canvasW, slot: height - 20, gap: 10, padLeft: 52, padRight: 150 };
+  return { top: canvasH - height, height, width: canvasW, slot: height - 20, gap: 10, padLeft: 52, padRight: 162 };
 }
 
 export function step(t: TrayLayout): number {

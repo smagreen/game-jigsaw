@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drop, groupPieces, isComplete, newPuzzle, pieceAt, tableRect, type PuzzleState } from '../src/state/puzzle';
+import { contentRect, drop, groupPieces, isComplete, newPuzzle, pieceAt, tableRect, type PuzzleState } from '../src/state/puzzle';
 
 const W = 2400, H = 1600;
 function puzzle(): PuzzleState {
@@ -91,5 +91,36 @@ describe('drop', () => {
     for (const p of s.pieces) if (!p.placed) drop(s, p.group, SNAP);
     expect(isComplete(s)).toBe(true);
     expect(s.order).toHaveLength(0);
+  });
+});
+
+describe('contentRect (what Fit shows)', () => {
+  it('is just the frame plus a small margin when no pieces are on the table', () => {
+    const s = newPuzzle({ cols: 9, rows: 6 }, W, H, 42, 'tray');
+    const r = contentRect(s, W, H, 90);
+    expect(r.x).toBeCloseTo(-96);
+    expect(r.w).toBeCloseTo(W + 192);
+    expect(r.h).toBeCloseTo(H + 192);
+  });
+
+  it('grows to include loose pieces, tabs and all, but not placed or tray pieces', () => {
+    const s = newPuzzle({ cols: 9, rows: 6 }, W, H, 42, 'tray');
+    const p = s.pieces[0]!;
+    p.tray = false;
+    p.x = -800;
+    p.y = 2000;
+    const r = contentRect(s, W, H, 90);
+    expect(r.x).toBeCloseTo(-800 - 90 - 96);
+    expect(r.y + r.h).toBeCloseTo(2000 + s.cellH + 90 + 96);
+  });
+
+  it('scattered pieces start within 30% of the frame size round it', () => {
+    const s = newPuzzle({ cols: 21, rows: 14 }, W, H, 7, 'scatter');
+    for (const p of s.pieces) {
+      expect(p.x).toBeGreaterThanOrEqual(-W * 0.3);
+      expect(p.x + s.cellW).toBeLessThanOrEqual(W * 1.3);
+      expect(p.y).toBeGreaterThanOrEqual(-H * 0.3);
+      expect(p.y + s.cellH).toBeLessThanOrEqual(H * 1.3);
+    }
   });
 });
