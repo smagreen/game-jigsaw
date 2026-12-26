@@ -69,3 +69,17 @@ test('the credits list every picture with its creator, licence and source', asyn
   await page.locator('#settings-credits').click()
   await expect(page.locator('#credits')).toBeVisible()
 })
+
+// Safari's tab and address bars take ~100-150 px of an iPad's height in landscape.
+for (const size of [{ width: 1180, height: 680 }, { width: 1024, height: 620 }, { width: 1366, height: 860 }, { width: 820, height: 1050 }]) {
+  test(`the start card's buttons are on screen at ${size.width} x ${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size)
+    await page.goto('/')
+    await pickPicture(page)
+    for (const id of ['#start-go', '#start-cancel']) {
+      const box = (await page.locator(id).boundingBox())!
+      expect(box.y + box.height, id).toBeLessThanOrEqual(size.height)
+      expect(box.y, id).toBeGreaterThanOrEqual(0)
+    }
+  })
+}

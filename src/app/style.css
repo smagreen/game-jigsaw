@@ -94,6 +94,11 @@ button.secondary { background: var(--btn2); color: var(--text); }
   padding: 24px 28px;
   min-width: 320px;
   max-width: 90vw;
+  /* Never taller than the visible screen (Safari's bars included): scroll instead. */
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
 }
 .card h1 { margin: 0 0 8px; font-size: 26px; }
@@ -127,7 +132,7 @@ button.secondary { background: var(--btn2); color: var(--text); }
 /* ---- Picture picker, credits ---- */
 .panel {
   background: var(--card); border: 1px solid var(--border); border-radius: 16px;
-  width: min(1100px, 96vw); max-height: 92vh; display: flex; flex-direction: column;
+  width: min(1100px, 96vw); max-height: 92vh; max-height: calc(100dvh - 24px); display: flex; flex-direction: column;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3); overflow: hidden;
 }
 .panel-head { display: flex; align-items: center; gap: 12px; padding: 16px 20px 8px; }
@@ -166,3 +171,13 @@ button.link { background: none; color: var(--text); text-decoration: underline; 
 .credits-list li { break-inside: avoid; padding: 6px 0; font-size: 14px; line-height: 1.35; }
 .credits-list strong { display: block; }
 .credits-list a { color: inherit; }
+
+/* Landscape: picture on the left, choices on the right, so Start stays on screen. */
+@media (orientation: landscape) and (min-width: 700px) {
+  .start-card { width: min(980px, 96vw); display: grid; grid-template-columns: 1fr 1.1fr; gap: 28px; align-items: start; }
+  .start-opts > p:first-child { margin-top: 0; }
+}
+@media (max-height: 560px) {
+  .start-card .counts button { min-height: 0; padding-top: 6px; padding-bottom: 6px; }
+  .start-card .counts { margin-bottom: 12px; }
+}
