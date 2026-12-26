@@ -18,6 +18,8 @@ import {
 import { BROKEN_KEY, fromSave, SAVE_KEY, toSave, type Loaded, type SaveMeta } from '../state/save';
 import { makeReferencePanel } from './reference';
 import { setUpFullscreen } from './fullscreen';
+import { chime, click, setSound, unlockSound } from './sound';
+import { formatTime } from './time';
 import { applyTheme, DEFAULT_THEME, THEMES, themeById } from './themes';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -41,15 +43,19 @@ interface Settings {
   ghost: boolean;
   theme: string;
   category: string;
+  sound: boolean;
+  timer: boolean;
 }
 const SETTINGS_KEY = 'jigsaw.settings';
 function loadSettings(): Settings {
-  const d: Settings = { layout: 'tray', ghost: false, theme: DEFAULT_THEME, category: CATEGORIES[0]!.id };
+  const d: Settings = { layout: 'tray', ghost: false, theme: DEFAULT_THEME, category: CATEGORIES[0]!.id, sound: true, timer: false };
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>;
     return {
       layout: raw.layout === 'scatter' ? 'scatter' : d.layout,
       ghost: raw.ghost === true,
+      sound: raw.sound !== false,
+      timer: raw.timer === true,
       theme: typeof raw.theme === 'string' ? themeById(raw.theme).id : d.theme,
       category: CATEGORIES.some((c) => c.id === raw.category) ? raw.category! : d.category,
     };
@@ -58,6 +64,7 @@ function loadSettings(): Settings {
   }
 }
 const settings = loadSettings();
+setSound(settings.sound);
 function saveSettings(): void {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
@@ -162,7 +169,8 @@ function begin(
   edgesOnly = false;
   $('title').textContent = pic.title;
   $('done').hidden = true;
-  for (const id of ['picker', 'start', 'credits']) $(id).hidden = true;
+  for (const id of ['picker', 'start', 'credits', 'paused']) $(id).hidden = true;
+  paused = false;
   reference.setImage(image, pic.width, pic.height);
   fitted = saved === null;
   resize();
@@ -184,8 +192,10 @@ let tickFrom = 0; // when the current stretch of play started
 let saveTimer: number | null = null;
 let lastSave = 0;
 
+let paused = false; // the timer's pause button
+
 function timePlayed(): number {
-  const running = game && !isComplete(game.state) && document.visibilityState === 'visible';
+  const running = game && !isComplete(game.state) && !paused && document.visibilityState === 'visible';
   return playedMs + (running ? performance.now() - tickFrom : 0);
 }
 
@@ -423,7 +433,10 @@ $('replace-go').onclick = () => {
 };
 $('done-admire').onclick = () => ($('done').hidden = true);
 $('fit-btn').onclick = () => fitTable();
-setUpFullscreen($<HTMLButtonElement>('fs-btn'));
+setUpFullscreen($<HTMLButtonElement>('fs-btn'), () => {
+  if (!window.matchMedia('(pointer: coarse)').matches) return; // Esc on a desktop is deliberate
+  toast('Full screen ended (a swipe down from the top edge does that). Tap ⛶ to go back, or add Jigsaw to your Home Screen to stay full screen.');
+});
 
 // ---- Settings: background colour ---------------------------------------------
 
@@ -472,6 +485,60 @@ ghostBox.onchange = () => {
   updateUi();
 };
 
+// ---- Sound and timer settings ------------------------------------------------
+
+const soundBox = $<HTMLInputElement>('sound-box');
+soundBox.checked = settings.sound;
+soundBox.onchange = () => {
+  settings.sound = soundBox.checked;
+  setSound(settings.sound);
+  saveSettings();
+  if (settings.sound) playSound('join'); // a sample, so you know what it sounds like
+};
+const timerBox = $<HTMLInputElement>('timer-box');
+timerBox.checked = settings.timer;
+timerBox.onchange = () => {
+  settings.timer = timerBox.checked;
+  saveSettings();
+  updateTimer();
+};
+document.addEventListener('pointerdown', unlockSound, { capture: true });
+
+const soundLog: string[] = []; // for tests
+function playSound(kind: 'join' | 'place' | 'chime'): void {
+  if (!settings.sound) return;
+  soundLog.push(kind);
+  if (kind === 'chime') chime();
+  else click(kind);
+}
+
+function updateTimer(): void {
+  const show = settings.timer && game !== null;
+  $('timer').hidden = !show;
+  if (!show) return;
+  $('timer-text').textContent = formatTime(timePlayed());
+  const done = isComplete(game!.state);
+  $<HTMLButtonElement>('pause-btn').hidden = done;
+}
+window.setInterval(() => {
+  if (settings.timer && game && !paused && !isComplete(game.state)) updateTimer();
+}, 500);
+
+$('pause-btn').onclick = () => {
+  if (!game || isComplete(game.state)) return;
+  playedMs = timePlayed();
+  paused = true;
+  $('paused-text').textContent = `${formatTime(playedMs)} so far · ${picture.title}`;
+  $('paused').hidden = false;
+  saveNow();
+};
+$('resume-btn').onclick = () => {
+  paused = false;
+  tickFrom = performance.now();
+  $('paused').hidden = true;
+  updateTimer();
+};
+
 $('edges-btn').onclick = () => {
   edgesOnly = !edgesOnly;
   trayScroll = 0;
@@ -497,6 +564,7 @@ function updateUi(): void {
   const n = visibleTray().length;
   $('tray-count').textContent = edgesOnly ? `${n} edge${n === 1 ? '' : 's'}` : `${n} in tray`;
   extras.ghost = settings.ghost ? image : null;
+  updateTimer();
   trayScroll = clampScroll(tray, n, trayScroll);
   requestDraw();
 }
@@ -597,7 +665,8 @@ function frame(now: number): void {
 let flashStart: number | null = null;
 function showDone(): void {
   if (!game) return;
-  $('done-text').textContent = `${picture.title} · ${game.state.pieces.length} pieces`;
+  const time = settings.timer ? ` · ${formatTime(timePlayed())}` : '';
+  $('done-text').textContent = `${picture.title} · ${game.state.pieces.length} pieces${time}`;
   $('done-credit').textContent = creditLine(picture);
   $('done').hidden = false;
 }
@@ -823,6 +892,9 @@ function finishDrop(group: number): void {
     extras.glow = { ids, until: performance.now() + 500 };
   }
   updateUi();
+  if (isComplete(state)) playSound('chime');
+  else if (result.placed) playSound('place');
+  else if (result.joins > 0) playSound('join');
   if (isComplete(state)) {
     flashStart = performance.now();
     playedMs = timePlayed();
@@ -857,7 +929,7 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 window.addEventListener('keydown', (e) => {
-  const overlay = ['picker', 'start', 'settings', 'replace', 'credits', 'loading'].some((id) => !$(id).hidden);
+  const overlay = ['picker', 'start', 'settings', 'replace', 'credits', 'loading', 'paused', 'done'].some((id) => !$(id).hidden);
   if (!game || overlay || e.target instanceof HTMLInputElement) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
   const cx = cssW / 2, cy = areaH() / 2;
@@ -903,6 +975,8 @@ if (import.meta.env.MODE !== 'production') {
     },
     saveNow: () => saveNow(),
     get playedMs() { return timePlayed(); },
+    get sounds() { return [...soundLog]; },
+    get paused() { return paused; },
     /** Bring a loose piece's group to the top, so a test can grab it. */
     toTop(id: number) {
       raise(game!.state, game!.state.pieces[id]!.group);

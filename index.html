@@ -19,6 +19,7 @@
       <button id="new-btn" type="button">New puzzle</button>
       <span id="title"></span>
       <span id="progress"></span>
+      <span id="timer" hidden><span id="timer-text">0:00</span><button id="pause-btn" type="button" class="secondary icon" title="Pause the timer">⏸</button></span>
       <button id="ref-btn" type="button" class="secondary icon" title="Show the finished picture" aria-pressed="false">👁 Picture</button>
       <button id="fit-btn" type="button" class="secondary icon" title="Fit the puzzle to the screen (0)">⤢ Fit</button>
       <button id="settings-btn" type="button" class="secondary icon" title="Settings">⚙ Settings</button>
@@ -94,6 +95,8 @@
         <h1>Settings</h1>
         <p>Background</p>
         <div id="swatches" class="swatches"></div>
+        <label class="toggle"><input id="sound-box" type="checkbox" /> Sounds <small>a soft click when pieces fit</small></label>
+        <label class="toggle"><input id="timer-box" type="checkbox" /> Show a timer <small>off by default: no hurry</small></label>
         <div class="actions">
           <button id="settings-credits" type="button" class="secondary">Picture credits</button>
           <button id="settings-done" type="button">Done</button>
@@ -128,6 +131,16 @@
     </div>
 
     <div id="toast" role="status" hidden></div>
+
+    <div id="paused" class="overlay" hidden>
+      <div class="card">
+        <h1>Paused</h1>
+        <p id="paused-text"></p>
+        <div class="actions">
+          <button id="resume-btn" type="button">Carry on</button>
+        </div>
+      </div>
+    </div>
 
     <div id="done" class="overlay" hidden>
       <div class="card">
