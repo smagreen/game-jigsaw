@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#1f2722" />
+    <title>Jigsaw</title>
+    <link rel="stylesheet" href="/src/app/style.css" />
+  </head>
+  <body>
+    <header id="bar">
+      <button id="new-btn" type="button">New puzzle</button>
+      <span id="title"></span>
+      <span id="progress"></span>
+    </header>
+    <canvas id="table"></canvas>
+
+    <div id="start" class="overlay" hidden>
+      <div class="card">
+        <h1>Jigsaw</h1>
+        <p id="start-image"></p>
+        <p>How many pieces?</p>
+        <div id="counts" class="counts"></div>
+        <div class="actions">
+          <button id="start-cancel" type="button" class="secondary">Cancel</button>
+          <button id="start-go" type="button">Start</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="done" class="overlay" hidden>
+      <div class="card">
+        <h1>Finished!</h1>
+        <p id="done-text"></p>
+        <div class="actions">
+          <button id="done-admire" type="button" class="secondary">Admire</button>
+          <button id="done-new" type="button">New puzzle</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/app/main.ts"></script>
+  </body>
+</html>

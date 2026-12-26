@@ -1,0 +1,62 @@
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #1f2722;
+  color: #f3efe6;
+  font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
+}
+body { display: flex; flex-direction: column; }
+#bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 14px;
+  padding-top: max(8px, env(safe-area-inset-top));
+  background: #1f2722;
+  border-bottom: 1px solid #36423a;
+}
+#title { flex: 1; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#progress { opacity: 0.7; font-variant-numeric: tabular-nums; }
+#table { flex: 1; width: 100%; min-height: 0; display: block; touch-action: none; }
+button {
+  font: inherit;
+  padding: 10px 18px;
+  min-height: 44px;
+  border-radius: 10px;
+  border: 0;
+  background: #e8b04b;
+  color: #1f2722;
+  font-weight: 600;
+  cursor: pointer;
+}
+button.secondary { background: #3a463e; color: #f3efe6; }
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 14, 12, 0.55);
+}
+.overlay[hidden] { display: none; }
+.card {
+  background: #26302a;
+  border: 1px solid #3b483f;
+  border-radius: 16px;
+  padding: 24px 28px;
+  min-width: 320px;
+  max-width: 90vw;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+.card h1 { margin: 0 0 8px; font-size: 26px; }
+.counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 8px 0 20px; }
+.counts button { background: #3a463e; color: #f3efe6; }
+.counts button[aria-pressed="true"] { background: #e8b04b; color: #1f2722; }
+.counts small { display: block; font-weight: 400; opacity: 0.75; font-size: 12px; }
+.actions { display: flex; justify-content: flex-end; gap: 10px; }

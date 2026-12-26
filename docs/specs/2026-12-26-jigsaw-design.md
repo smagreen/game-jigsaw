@@ -141,7 +141,7 @@ What makes a good puzzle picture: lots of detail across the whole picture, varie
 ## 9. Technology
 
 - **Vite + TypeScript**, Vitest for unit tests, Playwright for end-to-end tests, the same as Disc Drop.
-- **Rendering:** Pixi.js v8 (GPU, smooth zoom with 300 pieces on an iPad, and already used in Disc Drop) **(builder's call; plain Canvas 2D is the fallback if Pixi gets in the way)**.
+- **Rendering:** plain Canvas 2D. Each piece is pre-cut to its own bitmap, so a frame is at most ~300 `drawImage` calls, which a browser handles easily, and redrawing only happens when something changes. Hit testing uses each piece's `Path2D`, so a press only picks a piece when it's on the piece's real shape. Pixi.js v8 is the fallback if zooming at 300 pieces turns out slow on a real iPad (decided in phase 1, see §13).
 - **Input:** Pointer Events with pointer capture, `touch-action: none` on the table and tray, and Safari's own pinch zoom and double-tap zoom blocked, so a drag never scrolls or zooms the page.
 - **iPad:** a web-app manifest and Apple meta tags, so "Add to Home Screen" opens full screen with no browser bars.
 - **Code layout (builder's call):** `geometry/` (grid, edges, shapes: pure functions, unit tested), `state/` (pieces, groups, snapping, save/load: pure, unit tested), `render/` (Pixi), `ui/` (picker, menus, tray).
@@ -170,3 +170,5 @@ What makes a good puzzle picture: lots of detail across the whole picture, varie
 ## 13. Decisions log
 
 - 2026-12-26: the six categories in §8.1 are agreed. Timer off by default, with a setting to turn it on. 3:2 landscape is the default, and portrait images are allowed as an option.
+- 2026-12-26 (phase 1, builder's call): Canvas 2D instead of Pixi.js (§9). It's simpler, has no WebGL quirks in headless test browsers, and pre-cut bitmaps keep it fast. Revisit if phase 2's zoom is slow on the iPad.
+- 2026-12-26 (phase 1): there's no tray yet, so a new puzzle scatters its pieces on the table around the frame. Phase 2 moves them into the tray.
