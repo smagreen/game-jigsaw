@@ -119,3 +119,7 @@ button.secondary { background: var(--btn2); color: var(--text); }
   box-shadow: 0 8px 30px rgba(0,0,0,0.2);
 }
 #toast[hidden] { display: none; }
+/* Full screen on a touch screen: Safari puts its own ✕ in the top-left corner. */
+@media (pointer: coarse) {
+  body.fullscreen #bar { padding-left: 64px; }
+}

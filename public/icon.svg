@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Jigsaw app icon: one cream piece (tabs up and right, blanks left and down) on amber,
+       shifted so its tabs-included outline is centred. -->
+  <defs>
+    <mask id="piece">
+      <g transform="translate(-39 39)">
+      <rect x="136" y="136" width="240" height="240" rx="14" fill="#fff"/>
+      <circle cx="256" cy="104" r="46" fill="#fff"/>
+      <rect x="230" y="120" width="52" height="30" fill="#fff"/>
+      <circle cx="408" cy="256" r="46" fill="#fff"/>
+      <rect x="362" y="230" width="30" height="52" fill="#fff"/>
+      <circle cx="168" cy="256" r="42" fill="#000"/>
+      <rect x="120" y="232" width="34" height="48" fill="#000"/>
+      <circle cx="256" cy="344" r="42" fill="#000"/>
+      <rect x="232" y="358" width="48" height="34" fill="#000"/>
+      </g>
+    </mask>
+  </defs>
+  <rect width="512" height="512" fill="#e8b04b"/>
+  <rect width="512" height="512" fill="#3a3128" opacity="0.18" mask="url(#piece)" transform="translate(6 10)"/>
+  <rect width="512" height="512" fill="#fbf8f2" mask="url(#piece)"/>
+</svg>

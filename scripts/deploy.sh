@@ -29,6 +29,20 @@ npm run build
 # Assets first, so the new index.html never points at files not yet uploaded.
 aws s3 sync dist/assets "s3://$BUCKET/assets" --region "$REGION" \
   --cache-control 'public,max-age=31536000,immutable' --only-show-errors
+# Other top-level files (app icons, web-app manifest): unhashed names, so a
+# short cache. Their types are set explicitly where the CLI might guess wrong.
+for f in dist/*; do
+  name=$(basename "$f")
+  [[ -f "$f" && "$name" != index.html ]] || continue
+  case "$name" in
+    *.webmanifest) type='application/manifest+json' ;;
+    *.svg) type='image/svg+xml' ;;
+    *.png) type='image/png' ;;
+    *) type='' ;;
+  esac
+  aws s3 cp "$f" "s3://$BUCKET/$name" --region "$REGION" \
+    --cache-control 'public,max-age=86400' ${type:+--content-type "$type"} --only-show-errors
+done
 aws s3 cp dist/index.html "s3://$BUCKET/index.html" --region "$REGION" \
   --cache-control 'no-cache' --content-type 'text/html; charset=utf-8' --only-show-errors
 

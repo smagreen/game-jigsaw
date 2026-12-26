@@ -14,6 +14,7 @@ import {
 } from '../state/puzzle';
 import { BROKEN_KEY, fromSave, SAVE_KEY, toSave, type Loaded, type SaveMeta } from '../state/save';
 import { makeReferencePanel } from './reference';
+import { setUpFullscreen } from './fullscreen';
 import { applyTheme, DEFAULT_THEME, THEMES, themeById } from './themes';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -290,6 +291,7 @@ $('replace-go').onclick = () => {
 };
 $('done-admire').onclick = () => ($('done').hidden = true);
 $('fit-btn').onclick = () => fitTable();
+setUpFullscreen($<HTMLButtonElement>('fs-btn'));
 
 // ---- Settings: background colour ---------------------------------------------
 
