@@ -1,0 +1,172 @@
+---
+created: 2026-12-26
+tags:
+  - gaming
+  - design
+---
+# Jigsaw: Design
+
+Goes with the "Jigsaw App" note in Steve's Obsidian vault, which holds the requirements and the decisions log.
+
+**(builder's call)** marks a default chosen during design that the builder may change. Everything else is agreed.
+
+## 1. Intent
+
+A relaxing jigsaw puzzle that runs in the browser, mainly on a full-size iPad in landscape and on desktop. The player picks a picture and a piece count, then puts the puzzle together on a table that fills the screen. Unused pieces sit in a scrolling tray. Progress saves on the device. There is no server and no account.
+
+## 2. Goals, non-goals, anti-goals
+
+**Goals**
+- Dragging pieces feels smooth and exact with a finger or a mouse, at 300 pieces on an iPad.
+- Pieces look like real jigsaw pieces (tabs and blanks) and snap together.
+- Quick to browse remaining pieces in the tray.
+- The finished picture can be shown for reference at any time.
+- Closing the tab, reloading or coming back days later loses nothing.
+
+**Non-goals (this version)**
+- Piece rotation.
+- More than one saved puzzle.
+- The player's own photos.
+- Accounts, sync between devices, leaderboards, multiplayer.
+- Phone layouts. It should still load and work on a phone, just without layout tuning.
+
+**Anti-goals: these count as failure even if everything else works**
+- A drag that picks the wrong piece, lets go of the piece, or scrolls or zooms the page instead.
+- Pieces that look joined but aren't (or the reverse).
+- Lost progress.
+- An image in the app whose licence we can't show.
+
+## 3. Puzzle generation
+
+### 3.1 Grid
+- The player chooses a target of 50, 100, 150, 200, 250 or 300 pieces.
+- For an image with aspect ratio `a = w / h`: `cols = round(√(N·a))`, `rows = round(N / cols)`. This keeps pieces close to square.
+- The picker shows the real count. For a 3:2 image: 50→54 (9×6), 100→96 (12×8), 150→150 (15×10), 200→204 (17×12), 250→247 (19×13), 300→294 (21×14).
+
+### 3.2 Piece shapes
+- Each internal edge gets a random tab direction (in or out) and a small random change to the tab's size and position, so pieces aren't identical. The outer edges are flat.
+- Edges are cubic Bézier curves in image coordinates. The two pieces on either side of an edge share the same curve, reversed, so they always fit exactly.
+- All of this comes from one seed, which goes in the save. A reloaded puzzle has the same shapes.
+- Each piece is drawn once to its own bitmap, clipped from the image, with a light bevel and edge shadow. During play only those bitmaps are moved, which keeps 300 pieces fast.
+
+### 3.3 Images
+- Images are landscape 3:2 by default, which suits an iPad and a desktop screen held landscape.
+- **Portrait images (2:3) are allowed as an option.** The manifest marks each image `landscape` or `portrait`, and the pipeline (§8.4) crops to match. The grid formula in §3.1 works for either shape: a portrait 150 is 10 × 15. A portrait puzzle on a landscape screen just has more empty table at the sides, and it fits well on an iPad held upright. Proposed for phase 6, unless we add a few earlier.
+- The puzzle uses an image 2400 px on its long edge. A 300-piece puzzle then has pieces about 115 px across at full size.
+
+## 4. Screen layout
+
+```
+┌──────────────────────────────────────────────┐
+│ ☰  Title of image               👁  ⤢        │  slim top bar
+│                                              │
+│        ┌───────────────────────┐             │
+│        │   puzzle frame        │   table     │  the table: pan + zoom
+│        │   (faint outline)     │             │
+│        └───────────────────────┘             │
+│                                              │
+├──────────────────────────────────────────────┤
+│ ◀ [▢][▢][▢][▢][▢][▢][▢][▢][▢][▢][▢] ▶  Edges │  tray: scrolls sideways
+└──────────────────────────────────────────────┘
+```
+
+- **Top bar:** menu (new puzzle, settings, credits), reference picture 👁, fit to screen ⤢. If the timer setting is on, a small timer readout with pause sits here as well.
+- **Timer:** off by default, because the game is meant to be relaxing. A setting turns it on. Time played is always recorded in the save, so turning the timer on mid-puzzle shows the true time. With the timer off, no time is shown anywhere, the finish card included.
+- **Table:** most of the screen. The puzzle frame sits in the middle as a faint outline. Pieces can go anywhere on the table, inside or outside the frame.
+  - **Zoom and pan:** pinch zoom and two-finger pan on the iPad. On desktop, the mouse wheel zooms and dragging an empty part of the table pans. Zoom goes from "whole table fits" up to about 3×.
+- **Tray (ribbon):** a strip along the bottom holding pieces not yet on the table, at a fixed size so they're easy to grab.
+  - Swipe or the mouse wheel scrolls it sideways, with momentum. The ◀ ▶ buttons move a page at a time.
+  - Dragging a piece up out of the tray puts it on the table. Dropping a table piece (or group) on the tray sends it back.
+  - The **Edges** toggle shows only edge pieces. The order is shuffled at the start and then stays the same.
+  - The tray starts full: all pieces begin in the tray, none on the table **(builder's call; an option to "scatter all onto the table" can come later)**.
+- **Reference picture (👁):** a floating panel with the full picture. It can be dragged and resized, and is hidden or shown by the button. As a setting, a faint "ghost" of the picture can also be shown inside the frame **(builder's call: default off)**.
+- **Orientation:** the layout is designed for a landscape screen. In portrait it still works, with the same layout; portrait images (§3.3) suit it best.
+
+## 5. Play
+
+- **Drag:** a press on a piece picks up that piece, or the whole group if it's joined. The topmost piece under the finger wins. A dragged piece lifts slightly (shadow) and moves to the top.
+- **Join:** when a piece or group is dropped with a correct neighbour within a snap distance (≈ 20% of a piece's width, in screen terms, **builder's call to tune**), they snap together and become one group. One drop can make several joins.
+- **Place:** when a piece or group is dropped within snap distance of its true place in the frame, it locks into the frame and can no longer move. Edges and corners lock the same way as any other piece.
+- **Feedback:** a short click sound and a brief glow on a join or a lock. A sound on/off switch lives in settings.
+- **Finish:** when every piece is locked, the picture flashes once, then a card shows the image name, piece count, its credit (and the time taken, only if the timer is on), with "New puzzle" and "Admire" (hide the card).
+
+## 6. Choosing a puzzle
+
+- **Picker screen:** category tabs (§8) then a grid of thumbnails. Choosing a thumbnail shows a larger preview, the credit and the piece-count choice (§3.1), then **Start**.
+- **Resume:** when a save exists the app opens straight into it. The picker shows a "Continue" card at the top.
+- **Replace:** starting a new puzzle while one is in progress asks "Replace your puzzle in progress?".
+
+## 7. Saving
+
+- One save slot in `localStorage`, under the key `jigsaw.save.v1`.
+- Contents: save version, image id, target and real piece counts, grid, seed, each piece's state (`tray` with its tray position / `table` with x, y / `placed`), groups, table zoom and pan, time played.
+- Saved after each drop and each tray change, at most once a second, and when the page is hidden (`visibilitychange`).
+- A save that can't be read, or whose image id is no longer in the library, is set aside under `jigsaw.save.broken` and the app opens the picker. It doesn't crash.
+- Settings (sound, ghost image, timer) are saved separately under `jigsaw.settings`.
+- Size check: 300 pieces is about 15 KB of JSON, far below the limit.
+
+## 8. Image library
+
+### 8.1 Categories
+Nature · Landscapes · Cityscapes · Animals · Art (paintings) · Space
+
+### 8.2 Size
+120 images in the end (20 per category). The first release ships with about 10 per category, and the rest are added in a later phase.
+
+### 8.3 Sources and licences
+Allowed licences: **public domain, CC0, CC BY** (credit shown in the app), and the **Pexels** and **Unsplash** licences (free to use; credit given anyway).
+Not allowed: **CC BY-SA** (cutting the picture up could count as an adaptation, which would have to carry the same licence), **NC** (non-commercial) and **ND** (no adaptations) licences, and anything with an unclear licence.
+
+| Source | Good for | Licence |
+|---|---|---|
+| Art Institute of Chicago API | Art | CC0 (only works marked public domain) |
+| The Met Open Access API | Art | CC0 |
+| National Gallery of Art (US) | Art | CC0 |
+| Rijksmuseum API | Art, some cityscapes | CC0 |
+| NASA image library | Space | Public domain (no NASA logos used as branding) |
+| Wikimedia Commons (Featured / Quality images) | Nature, Landscapes, Cityscapes, Animals | PD, CC0 or CC BY only |
+| Pexels, Unsplash | Nature, Landscapes, Cityscapes, Animals | Their own licences |
+
+What makes a good puzzle picture: lots of detail across the whole picture, varied colour, few large plain areas (sky, sea, walls), sharp at 2400 px wide, no text, no recognisable people as the subject, no logos or brands.
+
+### 8.4 Pipeline
+- `images/manifest.json` in the repo lists every image: id, title, category, source URL, creator, licence, licence URL, credit line, crop box.
+- `scripts/fetch-images.ts` downloads each original listed in the manifest, crops it to 3:2 (or 2:3 for portrait), and makes:
+  - `puzzle/<id>.webp`, 2400 × 1600 (portrait 1600 × 2400), about 0.5 MB;
+  - `thumb/<id>.webp`, 480 × 320 (portrait 320 × 480).
+- The script refuses any entry whose licence isn't on the allowed list.
+- Originals aren't committed (they're too big). The processed files are deployed under `/images/` with a one-year cache.
+- **Credits** screen in the app: every image's credit line, licence and source link.
+
+## 9. Technology
+
+- **Vite + TypeScript**, Vitest for unit tests, Playwright for end-to-end tests, the same as Disc Drop.
+- **Rendering:** Pixi.js v8 (GPU, smooth zoom with 300 pieces on an iPad, and already used in Disc Drop) **(builder's call; plain Canvas 2D is the fallback if Pixi gets in the way)**.
+- **Input:** Pointer Events with pointer capture, `touch-action: none` on the table and tray, and Safari's own pinch zoom and double-tap zoom blocked, so a drag never scrolls or zooms the page.
+- **iPad:** a web-app manifest and Apple meta tags, so "Add to Home Screen" opens full screen with no browser bars.
+- **Code layout (builder's call):** `geometry/` (grid, edges, shapes: pure functions, unit tested), `state/` (pieces, groups, snapping, save/load: pure, unit tested), `render/` (Pixi), `ui/` (picker, menus, tray).
+
+## 10. Testing
+
+- **Unit:** grid sizes for every count (§3.1), matching edges between neighbours, the same seed giving the same shapes, snap and join rules, group merging, the save round trip, and broken-save handling.
+- **End-to-end (Playwright):** Chromium, Firefox (Steve's desktop browser) and WebKit with iPad emulation. Pick an image → start 50 pieces → drag pieces from the tray → join → place → reload → the state is unchanged → finish the puzzle using a test helper.
+- **Real iPad check** before each release: dragging with a finger, pinch zoom, tray scrolling, Add to Home Screen.
+
+## 11. Hosting
+
+- `https://jigsaw.aws-playground.net`. A private S3 bucket `jigsaw-aws-playground` (eu-west-2) behind CloudFront with OAC, an ACM certificate in us-east-1, and a Route 53 alias. This is the same setup as Disc Drop.
+- `scripts/deploy.sh` is copied from Disc Drop: hashed `assets/` and `images/` cached for a year, `index.html` with no-cache.
+- **Steve does this:** widen the `claude-code` IAM user's policy to cover the new bucket and subdomain (or add a `ClaudeCodeJigsaw` policy). Claude can't change IAM.
+
+## 12. Phases
+
+1. **Core:** one built-in image, puzzle generation, table with drag, join and place, finish. Unit tests for geometry and state.
+2. **Table and tray:** tray ribbon with scrolling and the Edges filter, zoom and pan, the reference picture.
+3. **Saving:** save and resume, the broken-save path, the replace prompt.
+4. **Library:** manifest, fetch script, picker screen, credits, the first ~60 images.
+5. **Polish and release:** sounds, finish card, timer, home-screen app, e2e on all three browsers, real iPad check, AWS setup and first deploy.
+6. **Fill the library** to 20 per category, including some portrait images (§3.3).
+
+## 13. Decisions log
+
+- 2026-12-26: the six categories in §8.1 are agreed. Timer off by default, with a setting to turn it on. 3:2 landscape is the default, and portrait images are allowed as an option.
