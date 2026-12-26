@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { choose, pickPicture } from './helpers'
 
 test('the page links a valid web-app manifest whose icons all load', async ({ page, request }) => {
   await page.goto('/')
@@ -15,7 +16,7 @@ test('the page links a valid web-app manifest whose icons all load', async ({ pa
 test('the full-screen button enters and leaves full screen', async ({ page, browserName, isMobile }) => {
   test.skip(browserName !== 'chromium' || isMobile, 'headless full screen is only dependable in Chromium')
   await page.goto('/')
-  await page.locator('#start-go').click()
+  await choose(page)
   const btn = page.locator('#fs-btn')
   await expect(btn).toBeVisible()
   await btn.click()

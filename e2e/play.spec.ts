@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { choose, pickPicture } from './helpers'
 
 interface Pt { x: number; y: number }
 interface PieceInfo { id: number; col: number; row: number; placed: boolean; group: number }
@@ -29,7 +30,7 @@ async function dragPiece(page: Page, from: Pt, to: Pt) {
 
 test('start a 50-piece puzzle, place pieces by dragging, then finish', async ({ page }) => {
   await page.goto('/')
-  await expect(page.locator('#start')).toBeVisible()
+  await pickPicture(page)
   await expect(page.locator('#counts button')).toHaveCount(6)
   await expect(page.locator('#counts button').first()).toContainText('54 pieces')
   await page.locator('#counts button', { hasText: '54 pieces' }).click()
@@ -71,7 +72,7 @@ test('start a 50-piece puzzle, place pieces by dragging, then finish', async ({ 
 
 test('a drag on empty table moves no pieces', async ({ page }) => {
   await page.goto('/')
-  await page.locator('#start-go').click()
+  await choose(page)
   await page.evaluate(() => (window as any).__jigsaw.start(50, 1, 'scatter'))
   const positions = () => page.evaluate(() =>
     (window as any).__jigsaw.state.pieces.map((p: any) => [p.x, p.y]) as number[][])

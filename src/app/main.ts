@@ -1,7 +1,10 @@
 import { gridFor, pieceCount, PIECE_TARGETS } from '../geometry/grid';
 import { randomSeed } from '../geometry/rng';
 import { isEdgePiece, makeShape, type PuzzleShape } from '../geometry/shapes';
-import { drawTestPattern, TEST_IMAGE } from '../images/testPattern';
+import { drawTestPattern } from '../images/testPattern';
+import {
+  CATEGORIES, creditLine, findPicture, inCategory, LIBRARY, loadPicture, testPicture, type Picture,
+} from '../images/library';
 import { makeSprites, type PieceSprite } from '../render/pieces';
 import { drawScene, type SceneExtras, type TrayView } from '../render/scene';
 import {
@@ -27,7 +30,9 @@ for (const ev of ['gesturestart', 'gesturechange', 'dblclick']) {
   document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
 }
 
-const image = drawTestPattern();
+// The picture being made, and its decoded image.
+let picture: Picture = testPicture();
+let image: CanvasImageSource = drawTestPattern();
 
 // ---- Settings (kept between visits) ---------------------------------------
 
@@ -35,16 +40,18 @@ interface Settings {
   layout: Layout;
   ghost: boolean;
   theme: string;
+  category: string;
 }
 const SETTINGS_KEY = 'jigsaw.settings';
 function loadSettings(): Settings {
-  const d: Settings = { layout: 'tray', ghost: false, theme: DEFAULT_THEME };
+  const d: Settings = { layout: 'tray', ghost: false, theme: DEFAULT_THEME, category: CATEGORIES[0]!.id };
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<Settings>;
     return {
       layout: raw.layout === 'scatter' ? 'scatter' : d.layout,
       ghost: raw.ghost === true,
       theme: typeof raw.theme === 'string' ? themeById(raw.theme).id : d.theme,
+      category: CATEGORIES.some((c) => c.id === raw.category) ? raw.category! : d.category,
     };
   } catch {
     return d;
@@ -103,20 +110,45 @@ function trayIndexFor(i: number): number {
 
 // ---- Starting a puzzle -----------------------------------------------------
 
-function startPuzzle(target: number, seed = randomSeed(), layout: Layout = settings.layout): void {
-  const grid = gridFor(target, TEST_IMAGE.width / TEST_IMAGE.height);
-  const state = newPuzzle(grid, TEST_IMAGE.width, TEST_IMAGE.height, seed, layout);
-  begin({ imageId: TEST_IMAGE.id, target, seed, layout }, state, null, 0);
+/** Start a new puzzle from a picture whose image is already loaded. */
+function startPuzzle(
+  pic: Picture, img: CanvasImageSource, target: number, seed = randomSeed(), layout: Layout = settings.layout,
+): void {
+  const grid = gridFor(target, pic.width / pic.height);
+  const state = newPuzzle(grid, pic.width, pic.height, seed, layout);
+  begin(pic, img, { imageId: pic.id, target, seed, layout }, state, null, 0);
   saveNow();
 }
 
-/** Resume a saved game. */
-function resume(l: Loaded): void {
-  begin(l.meta, l.state, l.view, l.timeMs);
+/** Load a picture's image, showing "Getting the picture ready" if it takes a moment. */
+let loadingFor = 0;
+async function fetchPicture(pic: Picture): Promise<CanvasImageSource | null> {
+  const ticket = ++loadingFor;
+  const slow = window.setTimeout(() => ($('loading').hidden = false), 150);
+  try {
+    const img = await loadPicture(pic);
+    return ticket === loadingFor ? img : null; // a later choice wins
+  } catch {
+    if (ticket === loadingFor) toast("Couldn't load that picture. Check the connection and try again.");
+    return null;
+  } finally {
+    clearTimeout(slow);
+    if (ticket === loadingFor) $('loading').hidden = true;
+  }
 }
 
-function begin(meta: SaveMeta, state: PuzzleState, saved: Loaded['view'], timeMs: number): void {
-  const shape = makeShape(state.grid, TEST_IMAGE.width, TEST_IMAGE.height, meta.seed);
+async function startWith(pic: Picture, target: number): Promise<void> {
+  const img = await fetchPicture(pic);
+  if (img) startPuzzle(pic, img, target);
+  else openPicker();
+}
+
+function begin(
+  pic: Picture, img: CanvasImageSource, meta: SaveMeta, state: PuzzleState, saved: Loaded['view'], timeMs: number,
+): void {
+  picture = pic;
+  image = img;
+  const shape = makeShape(state.grid, pic.width, pic.height, meta.seed);
   game = { meta, shape, state, sprites: makeSprites(shape, image) };
   playedMs = timeMs;
   tickFrom = performance.now();
@@ -128,9 +160,10 @@ function begin(meta: SaveMeta, state: PuzzleState, saved: Loaded['view'], timeMs
   trayVel = 0;
   trayTarget = null;
   edgesOnly = false;
-  $('title').textContent = TEST_IMAGE.title;
+  $('title').textContent = pic.title;
   $('done').hidden = true;
-  reference.setImage(image, TEST_IMAGE.width, TEST_IMAGE.height);
+  for (const id of ['picker', 'start', 'credits']) $(id).hidden = true;
+  reference.setImage(image, pic.width, pic.height);
   fitted = saved === null;
   resize();
   if (saved) {
@@ -184,7 +217,7 @@ function saveNow(): void {
 }
 
 /** Open the saved game if there is a good one. A bad one is set aside, not lost. */
-function tryResume(): boolean {
+async function tryResume(): Promise<boolean> {
   let raw: string | null = null;
   try {
     raw = localStorage.getItem(SAVE_KEY);
@@ -198,7 +231,7 @@ function tryResume(): boolean {
   } catch {
     parsed = undefined;
   }
-  const loaded = fromSave(parsed, (id) => (id === TEST_IMAGE.id ? TEST_IMAGE : undefined));
+  const loaded = fromSave(parsed, findPicture);
   if (typeof loaded === 'string') {
     try {
       localStorage.setItem(BROKEN_KEY, raw);
@@ -210,7 +243,10 @@ function tryResume(): boolean {
     toast("Your saved puzzle couldn't be opened, so it has been put aside. Pick a new one.");
     return false;
   }
-  resume(loaded);
+  const pic = findPicture(loaded.meta.imageId)!;
+  const img = await fetchPicture(pic);
+  if (!img) return false; // offline? the save is kept for next time
+  begin(pic, img, loaded.meta, loaded.state, loaded.view, loaded.timeMs);
   return true;
 }
 
@@ -233,9 +269,101 @@ function toast(text: string): void {
   toastTimer = window.setTimeout(() => (t.hidden = true), 6000);
 }
 
+// ---- Choosing a picture (spec §6.1) ---------------------------------------------
+
+const inProgress = () => game !== null && !isComplete(game.state);
+
+function openPicker(): void {
+  showCategory(settings.category);
+  const cont = $('continue');
+  cont.hidden = !inProgress();
+  if (game && inProgress()) {
+    const st = game.state;
+    $<HTMLImageElement>('continue-thumb').src = picture.thumb || '';
+    $('continue-title').textContent = picture.title;
+    const placed = st.pieces.filter((p) => p.placed).length;
+    $('continue-progress').textContent = `${placed} of ${st.pieces.length} pieces in place`;
+  }
+  $('picker-close').hidden = game === null;
+  $('start').hidden = true;
+  $('done').hidden = true;
+  $('picker').hidden = false;
+}
+
+function showCategory(id: string): void {
+  settings.category = id;
+  saveSettings();
+  const tabs = $('cats');
+  tabs.replaceChildren(
+    ...CATEGORIES.map((c) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.dataset.category = c.id;
+      b.setAttribute('aria-selected', String(c.id === id));
+      b.textContent = c.name;
+      b.onclick = () => showCategory(c.id);
+      return b;
+    }),
+  );
+  $('grid').replaceChildren(
+    ...inCategory(id).map((p) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.picture = p.id;
+      const img = document.createElement('img');
+      img.src = p.thumb;
+      img.alt = '';
+      img.loading = 'lazy';
+      img.width = 480;
+      img.height = 320;
+      const t = document.createElement('span');
+      t.textContent = p.title;
+      b.append(img, t);
+      b.onclick = () => openStart(p);
+      return b;
+    }),
+  );
+  $('grid').scrollTop = 0;
+}
+
+$('picker-close').onclick = () => ($('picker').hidden = true);
+$('continue-btn').onclick = () => ($('picker').hidden = true);
+
+function showCredits(): void {
+  $('credits-list').replaceChildren(
+    ...LIBRARY.map((p) => {
+      const li = document.createElement('li');
+      const t = document.createElement('strong');
+      t.textContent = p.title;
+      li.append(t, document.createTextNode(`${p.creator} · `));
+      const lic = p.licenceUrl ? document.createElement('a') : document.createElement('span');
+      lic.textContent = p.licence;
+      if (lic instanceof HTMLAnchorElement) {
+        lic.href = p.licenceUrl;
+        lic.target = '_blank';
+        lic.rel = 'noopener';
+      }
+      const src = document.createElement('a');
+      src.href = p.sourcePage;
+      src.target = '_blank';
+      src.rel = 'noopener';
+      src.textContent = 'source';
+      li.append(lic, document.createTextNode(' · '), src);
+      return li;
+    }),
+  );
+  $('credits').hidden = false;
+}
+$('picker-credits').onclick = showCredits;
+$('settings-credits').onclick = showCredits;
+$('credits-close').onclick = () => ($('credits').hidden = true);
+
 let chosen = 150;
-function openStart(): void {
-  const aspect = TEST_IMAGE.width / TEST_IMAGE.height;
+let choice: Picture = testPicture();
+function openStart(pic: Picture = choice): void {
+  choice = pic;
+  const aspect = pic.width / pic.height;
   const counts = $('counts');
   counts.replaceChildren(
     ...PIECE_TARGETS.map((n) => {
@@ -252,8 +380,12 @@ function openStart(): void {
     }),
   );
   showLayoutChoice();
-  $('start-image').textContent = TEST_IMAGE.title;
-  $('start-cancel').hidden = game === null;
+  $('start-image').textContent = pic.title;
+  $('start-credit').textContent = creditLine(pic);
+  const prev = $<HTMLImageElement>('start-preview');
+  prev.hidden = !pic.thumb;
+  if (pic.thumb) prev.src = pic.thumb;
+  $('picker').hidden = true;
   $('start').hidden = false;
 }
 function showLayoutChoice(): void {
@@ -269,16 +401,16 @@ for (const b of $('layouts').querySelectorAll<HTMLButtonElement>('button')) {
   };
 }
 
-$('new-btn').onclick = openStart;
-$('done-new').onclick = openStart;
-$('start-cancel').onclick = () => ($('start').hidden = true);
+$('new-btn').onclick = openPicker;
+$('done-new').onclick = openPicker;
+$('start-cancel').onclick = openPicker;
 $('start-go').onclick = () => {
-  if (game && !isComplete(game.state)) {
+  if (inProgress()) {
     $('replace').hidden = false; // ask first: this would lose the puzzle in progress
     return;
   }
   $('start').hidden = true;
-  startPuzzle(chosen);
+  void startWith(choice, chosen);
 };
 $('replace-keep').onclick = () => {
   $('replace').hidden = true;
@@ -287,7 +419,7 @@ $('replace-keep').onclick = () => {
 $('replace-go').onclick = () => {
   $('replace').hidden = true;
   $('start').hidden = true;
-  startPuzzle(chosen);
+  void startWith(choice, chosen);
 };
 $('done-admire').onclick = () => ($('done').hidden = true);
 $('fit-btn').onclick = () => fitTable();
@@ -465,7 +597,8 @@ function frame(now: number): void {
 let flashStart: number | null = null;
 function showDone(): void {
   if (!game) return;
-  $('done-text').textContent = `${TEST_IMAGE.title} · ${game.state.pieces.length} pieces`;
+  $('done-text').textContent = `${picture.title} · ${game.state.pieces.length} pieces`;
+  $('done-credit').textContent = creditLine(picture);
   $('done').hidden = false;
 }
 
@@ -724,7 +857,8 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 window.addEventListener('keydown', (e) => {
-  if (!game || !$('start').hidden || !$('settings').hidden || !$('replace').hidden || e.target instanceof HTMLInputElement) return;
+  const overlay = ['picker', 'start', 'settings', 'replace', 'credits', 'loading'].some((id) => !$(id).hidden);
+  if (!game || overlay || e.target instanceof HTMLInputElement) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
   const cx = cssW / 2, cy = areaH() / 2;
   if (e.key === '+' || e.key === '=') setView(zoomAt(view, 1.25, cx, cy, limits()));
@@ -742,7 +876,10 @@ if (import.meta.env.MODE !== 'production') {
     return { x: x + r.left, y: y + r.top };
   };
   (window as unknown as Record<string, unknown>).__jigsaw = {
-    start: (target: number, seed?: number, layout?: Layout) => startPuzzle(target, seed, layout),
+    /** Start on the drawn test picture (no download), straight away. */
+    start: (target: number, seed?: number, layout?: Layout) =>
+      startPuzzle(testPicture(), drawTestPattern(), target, seed, layout),
+    get picture() { return picture.id; },
     get state() { return game?.state; },
     get view() { return { ...view }; },
     get trayScroll() { return trayScroll; },
@@ -785,4 +922,6 @@ if (import.meta.env.MODE !== 'production') {
 }
 
 resize();
-if (!tryResume()) openStart();
+void tryResume().then((ok) => {
+  if (!ok) openPicker();
+});

@@ -13,3 +13,6 @@ test-results/
 
 # Claude Code per-machine settings
 .claude/settings.local.json
+
+# Downloaded originals for the image pipeline
+images/.cache/

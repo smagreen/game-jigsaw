@@ -98,6 +98,7 @@ A relaxing jigsaw puzzle that runs in the browser, mainly on a full-size iPad in
 
 - **Picker screen:** category tabs (§8) then a grid of thumbnails. Choosing a thumbnail shows a larger preview, the credit, the piece-count choice (§3.1) and the start layout (§4), then **Start**.
 - **Resume:** when a save exists the app opens straight into it. The picker shows a "Continue" card at the top.
+- The picker opens on the last category used. **Back** on the start card returns to the picker. A short "Getting the picture ready…" card shows while a picture downloads. If the download fails, a message says so; a saved game is kept for next time.
 - **Replace:** starting a new puzzle while one is in progress asks "Replace your puzzle in progress?".
 
 ## 7. Saving
@@ -127,8 +128,6 @@ Not allowed: **CC BY-SA** (cutting the picture up could count as an adaptation, 
 
 | Source | Good for | Licence |
 |---|---|---|
-| Art Institute of Chicago API | Art | CC0 (only works marked public domain) |
-| The Met Open Access API | Art | CC0 |
 | National Gallery of Art (US) | Art | CC0 |
 | Rijksmuseum API | Art, some cityscapes | CC0 |
 | NASA image library | Space | Public domain (no NASA logos used as branding) |
@@ -139,11 +138,14 @@ What makes a good puzzle picture: lots of detail across the whole picture, varie
 
 ### 8.4 Pipeline
 - `images/manifest.json` in the repo lists every image: id, title, category, source URL, creator, licence, licence URL, credit line, crop box.
-- `scripts/fetch-images.ts` downloads each original listed in the manifest, crops it to 3:2 (or 2:3 for portrait), and makes:
-  - `puzzle/<id>.webp`, 2400 × 1600 (portrait 1600 × 2400), about 0.5 MB;
-  - `thumb/<id>.webp`, 480 × 320 (portrait 320 × 480).
-- The script refuses any entry whose licence isn't on the allowed list.
-- Originals aren't committed (they're too big). The processed files are deployed under `/images/` with a one-year cache.
+- `scripts/images/find_candidates.py` searches Wikimedia Commons categories and the NASA image library, keeps only allowed licences and pictures big enough for a 2400 × 1600 crop, and makes a numbered contact sheet to choose from.
+- `scripts/images/build_images.py` downloads each picture in the manifest (from Commons at just the size needed), crops it to 3:2 (the centre, or the entry's `crop` box), and makes:
+  - `public/images/puzzle/<id>-<hash>.webp`, 2400 × 1600, quality 82 (stepped down to 66 to stay near 1 MB for very detailed pictures);
+  - `public/images/thumb/<id>-<hash>.webp`, 480 × 320;
+  - `src/images/catalogue.json`, which the app imports.
+- The script refuses any entry whose licence isn't on the allowed list, and any crop smaller than 2400 × 1600.
+- The hash in each file name changes when the picture does, so the files are cached for a year. The processed files are committed (about 40 MB for 60 pictures); the downloaded originals are not (`images/.cache/`).
+- Portrait (2:3) is left for phase 6.
 - **Credits** screen in the app: every image's credit line, licence and source link.
 
 ## 9. Technology
@@ -183,3 +185,4 @@ What makes a good puzzle picture: lots of detail across the whole picture, varie
 - 2026-12-26 (Steve, after phase 1): the player chooses a start layout, Tray or Scattered (§4), because scattering is how a real jigsaw is done. Desktop zoom is Ctrl + scroll wheel (§4).
 - 2026-12-26 (Steve, phase 2 feedback): Fit was wasting space, so it now fits the frame and loose pieces (§4). Too dark, so there are light backgrounds with a choice and Linen is the default (§4). The frame lacked contrast, so it now has a per-background frame colour, edge and shadow (§4). Pieces are scattered closer to the frame (§4).
 - 2026-12-26 (phase 3, builder's call): a finished puzzle clears the save, so a reload opens the start card instead of the finished picture. Zoom and pan are saved too.
+- 2026-12-26 (phase 4, builder's call): the image scripts are Python (Pillow) rather than TypeScript. The Met's search API is retired and the Art Institute of Chicago API refused automated requests, so Art comes from public-domain paintings on Wikimedia Commons. Processed images are committed to the repo with content-hashed names. Saves name the picture by id, so a re-cropped picture still resumes (the pieces are cut from the new image).

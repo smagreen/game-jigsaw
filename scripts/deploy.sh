@@ -5,7 +5,7 @@
 # Needs an AWS CLI profile allowed to write the bucket; defaults to
 # "claude-code" (sign in with: aws login --profile claude-code).
 #
-# Caching: files in assets/ have content hashes in their names, so they are
+# Caching: files in assets/ and images/ have content hashes in their names, so they are
 # cached for a year; index.html is never cached, so a new deploy is visible
 # at once and no CloudFront invalidation is needed.
 set -euo pipefail
@@ -29,6 +29,9 @@ npm run build
 # Assets first, so the new index.html never points at files not yet uploaded.
 aws s3 sync dist/assets "s3://$BUCKET/assets" --region "$REGION" \
   --cache-control 'public,max-age=31536000,immutable' --only-show-errors
+# Puzzle pictures and thumbnails: content hashes in their names too.
+aws s3 sync dist/images "s3://$BUCKET/images" --region "$REGION" \
+  --cache-control 'public,max-age=31536000,immutable' --content-type 'image/webp' --only-show-errors
 # Other top-level files (app icons, web-app manifest): unhashed names, so a
 # short cache. Their types are set explicitly where the CLI might guess wrong.
 for f in dist/*; do
@@ -50,6 +53,8 @@ aws s3 cp dist/index.html "s3://$BUCKET/index.html" --region "$REGION" \
 # mid-game only after their next page load; saves live on the device, not in assets.
 aws s3 sync dist/assets "s3://$BUCKET/assets" --region "$REGION" --delete \
   --cache-control 'public,max-age=31536000,immutable' --only-show-errors
+aws s3 sync dist/images "s3://$BUCKET/images" --region "$REGION" --delete \
+  --cache-control 'public,max-age=31536000,immutable' --content-type 'image/webp' --only-show-errors
 
 code=$(curl -sS -o /dev/null -w '%{http_code}' "$SITE/")
 echo "Deployed $(git rev-parse --short HEAD) to $SITE (HTTP $code)"

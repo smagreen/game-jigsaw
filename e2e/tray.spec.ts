@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { choose, pickPicture } from './helpers'
 
 interface Pt { x: number; y: number }
 const j = (page: Page) => ({
@@ -39,18 +40,21 @@ async function pageSizeOf(page: Page) {
 
 async function open(page: Page) {
   await page.goto('/')
-  await page.locator('#start-go').click()
+  await choose(page)
 }
 
 test('the start layout choice is used and remembered', async ({ page }) => {
   await page.goto('/')
+  await pickPicture(page)
   await expect(page.locator('#layouts [data-layout="tray"]')).toHaveAttribute('aria-pressed', 'true')
   await page.locator('#layouts [data-layout="scatter"]').click()
   await page.locator('#start-go').click()
+  await expect(page.locator('#progress')).toHaveText(/^0 \/ \d+$/)
   await expect(page.locator('#tray-ui')).toBeHidden()
   await page.reload() // resumes the scattered puzzle
-  await expect(page.locator('#start')).toBeHidden()
+  await expect(page.locator('#progress')).toHaveText(/^0 \/ \d+$/)
   await page.locator('#new-btn').click()
+  await pickPicture(page)
   await expect(page.locator('#layouts [data-layout="scatter"]')).toHaveAttribute('aria-pressed', 'true')
   await page.locator('#layouts [data-layout="tray"]').click()
   await page.locator('#start-go').click()

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { choose, pickPicture } from './helpers'
 
 interface Pt { x: number; y: number }
 const hook = (page: Page) => ({
@@ -30,7 +31,7 @@ async function drag(page: Page, path: Pt[]) {
 
 test('a puzzle in progress comes back after a reload, exactly as it was', async ({ page }) => {
   await page.goto('/')
-  await page.locator('#start-go').click()
+  await choose(page)
   const h = hook(page)
   await h.start(50, 'tray')
   // Place one piece and leave another on the table.
@@ -64,7 +65,7 @@ test('a puzzle in progress comes back after a reload, exactly as it was', async 
 
 test('it saves by itself within a second of a move', async ({ page }) => {
   await page.goto('/')
-  await page.locator('#start-go').click()
+  await choose(page)
   const h = hook(page)
   await h.start(50, 'tray')
   const s0 = await h.slot(0)
@@ -76,11 +77,12 @@ test('it saves by itself within a second of a move', async ({ page }) => {
 
 test('New puzzle asks before replacing one in progress', async ({ page }) => {
   await page.goto('/')
-  await page.locator('#start-go').click()
+  await choose(page)
   const h = hook(page)
   await h.start(50, 'scatter')
   const before = await h.snapshot()
   await page.locator('#new-btn').click()
+  await pickPicture(page)
   await page.locator('#start-go').click()
   await expect(page.locator('#replace')).toBeVisible()
   await page.locator('#replace-keep').click()
@@ -89,32 +91,35 @@ test('New puzzle asks before replacing one in progress', async ({ page }) => {
   expect(await h.snapshot()).toEqual(before)
 
   await page.locator('#new-btn').click()
+  await pickPicture(page)
   await page.locator('#counts button', { hasText: '96 pieces' }).click()
   await page.locator('#start-go').click()
   await page.locator('#replace-go').click()
   await expect(page.locator('#progress')).toHaveText('0 / 96')
 })
 
-test('a finished puzzle is not resumed; the start card opens instead', async ({ page }) => {
+test('a finished puzzle is not resumed; the picker opens instead', async ({ page }) => {
   await page.goto('/')
-  await page.locator('#start-go').click()
+  await choose(page)
   await hook(page).start(50, 'tray')
   await page.evaluate(() => (window as any).__jigsaw.solveAll())
   await expect(page.locator('#done')).toBeVisible()
   await page.reload()
-  await expect(page.locator('#start')).toBeVisible()
+  await expect(page.locator('#picker')).toBeVisible()
+  await expect(page.locator('#continue')).toBeHidden()
   // And starting again doesn't ask: nothing is in progress.
   await page.reload()
+  await pickPicture(page)
   await page.locator('#start-go').click()
   await expect(page.locator('#replace')).toBeHidden()
   await expect(page.locator('#start')).toBeHidden()
 })
 
-test('a damaged save is put aside and the start card opens', async ({ page }) => {
+test('a damaged save is put aside and the picker opens', async ({ page }) => {
   await page.goto('/')
   await page.evaluate(() => localStorage.setItem('jigsaw.save.v1', '{"v":1,"imageId":"test-pattern","pieces":[1,2'))
   await page.reload()
-  await expect(page.locator('#start')).toBeVisible()
+  await expect(page.locator('#picker')).toBeVisible()
   await expect(page.locator('#toast')).toContainText("couldn't be opened")
   const kept = await page.evaluate(() => [localStorage.getItem('jigsaw.save.v1'), localStorage.getItem('jigsaw.save.broken')])
   expect(kept[0]).toBeNull()

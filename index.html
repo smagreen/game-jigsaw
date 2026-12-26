@@ -44,10 +44,33 @@
       </div>
     </main>
 
+    <div id="picker" class="overlay" hidden>
+      <div class="panel">
+        <header class="panel-head">
+          <h1>Choose a picture</h1>
+          <button id="picker-close" type="button" class="secondary">Back to puzzle</button>
+        </header>
+        <div id="continue" hidden>
+          <img id="continue-thumb" alt="" />
+          <div class="continue-text">
+            <strong id="continue-title"></strong>
+            <span id="continue-progress"></span>
+          </div>
+          <button id="continue-btn" type="button">Continue</button>
+        </div>
+        <nav id="cats" class="cats" role="tablist" aria-label="Picture categories"></nav>
+        <div id="grid" class="grid"></div>
+        <footer class="panel-foot">
+          <button id="picker-credits" type="button" class="link">Picture credits</button>
+        </footer>
+      </div>
+    </div>
+
     <div id="start" class="overlay" hidden>
-      <div class="card">
-        <h1>Jigsaw</h1>
-        <p id="start-image"></p>
+      <div class="card start-card">
+        <img id="start-preview" alt="" />
+        <h1 id="start-image"></h1>
+        <p id="start-credit" class="credit"></p>
         <p>How many pieces?</p>
         <div id="counts" class="counts"></div>
         <p>Start with the pieces</p>
@@ -56,7 +79,7 @@
           <button type="button" data-layout="scatter">Scattered<small>all on the table</small></button>
         </div>
         <div class="actions">
-          <button id="start-cancel" type="button" class="secondary">Cancel</button>
+          <button id="start-cancel" type="button" class="secondary">Back</button>
           <button id="start-go" type="button">Start</button>
         </div>
       </div>
@@ -68,6 +91,7 @@
         <p>Background</p>
         <div id="swatches" class="swatches"></div>
         <div class="actions">
+          <button id="settings-credits" type="button" class="secondary">Picture credits</button>
           <button id="settings-done" type="button">Done</button>
         </div>
       </div>
@@ -84,12 +108,28 @@
       </div>
     </div>
 
+    <div id="credits" class="overlay" hidden>
+      <div class="panel">
+        <header class="panel-head">
+          <h1>Picture credits</h1>
+          <button id="credits-close" type="button" class="secondary">Close</button>
+        </header>
+        <p class="credit">Every picture is in the public domain or free to use under the licence shown. Thank you to everyone who shared them.</p>
+        <ul id="credits-list" class="credits-list"></ul>
+      </div>
+    </div>
+
+    <div id="loading" class="overlay" hidden>
+      <div class="card"><p id="loading-text">Getting the picture ready…</p></div>
+    </div>
+
     <div id="toast" role="status" hidden></div>
 
     <div id="done" class="overlay" hidden>
       <div class="card">
         <h1>Finished!</h1>
         <p id="done-text"></p>
+        <p id="done-credit" class="credit"></p>
         <div class="actions">
           <button id="done-admire" type="button" class="secondary">Admire</button>
           <button id="done-new" type="button">New puzzle</button>
